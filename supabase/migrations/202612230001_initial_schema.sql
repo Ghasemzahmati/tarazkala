@@ -72,7 +72,7 @@ as $$
   );
 $$;
 revoke all on function public.tarazkala_is_admin() from public;
-grant execute on function public.tarazkala_is_admin() to authenticated;
+grant execute on function public.tarazkala_is_admin() to anon, authenticated;
 
 create or replace function public.tarazkala_create_profile()
 returns trigger
