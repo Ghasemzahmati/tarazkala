@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 void main() => runApp(const TarazKalaApp());
 
@@ -94,10 +95,14 @@ class BrandMark extends StatelessWidget {
   final double size;
   const BrandMark({super.key, this.size = 42});
   @override
-  Widget build(BuildContext context) => Container(
-    width: size, height: size,
-    decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(size * .28)),
-    child: Icon(Icons.settings, color: gold, size: size * .65),
+  Widget build(BuildContext context) => SizedBox(
+    width: size,
+    height: size,
+    child: SvgPicture.asset(
+      'assets/images/tarazkala_logo.svg',
+      fit: BoxFit.contain,
+      semanticsLabel: 'لوگوی ترازکالا',
+    ),
   );
 }
 
