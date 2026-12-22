@@ -1,0 +1,106 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Typed access to the TarazKala backend.
+/// All private rows are protected by PostgreSQL RLS policies.
+class TarazKalaBackend {
+  TarazKalaBackend._();
+
+  static SupabaseClient get client => Supabase.instance.client;
+  static User? get currentUser => client.auth.currentUser;
+  static bool get isSignedIn => currentUser != null;
+
+  static Future<AuthResponse> signUp({
+    required String phone,
+    required String password,
+    required String fullName,
+  }) {
+    return client.auth.signUp(
+      phone: phone.trim(),
+      password: password,
+      data: {'full_name': fullName.trim()},
+    );
+  }
+
+  static Future<AuthResponse> signIn({
+    required String phone,
+    required String password,
+  }) {
+    return client.auth.signInWithPassword(
+      phone: phone.trim(),
+      password: password,
+    );
+  }
+
+  static Future<void> signOut() => client.auth.signOut();
+
+  static Future<Map<String, dynamic>?> myProfile() async {
+    final user = currentUser;
+    if (user == null) return null;
+    final row = await client
+        .from('profiles')
+        .select()
+        .eq('user_id', user.id)
+        .maybeSingle();
+    return row;
+  }
+
+  static Future<bool> isCurrentUserAdmin() async {
+    final user = currentUser;
+    if (user == null) return false;
+    final row = await client
+        .from('admin_users')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+    return row != null;
+  }
+
+  static Future<List<Map<String, dynamic>>> products() async {
+    final rows = await client
+        .from('products')
+        .select('id,title,subtitle,description,image_urls')
+        .eq('is_active', true)
+        .order('sort_order')
+        .order('id');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<List<Map<String, dynamic>>> mySales() async {
+    final rows = await client
+        .from('sales')
+        .select('id,product_title,quantity,unit_price,note,sold_at')
+        .order('sold_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<List<Map<String, dynamic>>> myPointsLedger() async {
+    final rows = await client
+        .from('points_ledger')
+        .select('id,points,description,created_at')
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// Admin-only operation. RLS rejects this unless the signed-in user is
+  /// registered in public.admin_users.
+  static Future<void> recordSale({
+    required String customerId,
+    required String productTitle,
+    int? productId,
+    required int quantity,
+    required int unitPrice,
+    String note = '',
+  }) async {
+    final user = currentUser;
+    if (user == null) throw const AuthException('ابتدا وارد حساب مدیر شوید.');
+    await client.from('sales').insert({
+      'customer_id': customerId,
+      'product_id': productId,
+      'product_title': productTitle,
+      'quantity': quantity,
+      'unit_price': unitPrice,
+      'note': note,
+      'created_by': user.id,
+    });
+  }
+}
