@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/arianet_config.dart';
 
-void main() => runApp(const TarazKalaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: ArianetConfig.endpoint,
+    anonKey: ArianetConfig.anonKey,
+  );
+  runApp(const TarazKalaApp());
+}
 
 const navy = Color(0xFF142B4A);
 const gold = Color(0xFFC9A34A);
