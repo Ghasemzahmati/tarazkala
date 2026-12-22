@@ -74,33 +74,15 @@ $$;
 revoke all on function public.tarazkala_is_admin() from public;
 grant execute on function public.tarazkala_is_admin() to anon, authenticated;
 
-create or replace function public.tarazkala_create_profile()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  insert into public.profiles(user_id, full_name, phone)
-  values (
-    new.id,
-    coalesce(new.raw_user_meta_data ->> 'full_name', ''),
-    new.phone
-  )
-  on conflict (user_id) do nothing;
-  return new;
-end;
-$$;
-
-drop trigger if exists tarazkala_on_auth_user_created on auth.users;
-create trigger tarazkala_on_auth_user_created
-after insert on auth.users
-for each row execute function public.tarazkala_create_profile();
-
 drop policy if exists "profiles_read_own_or_admin" on public.profiles;
 create policy "profiles_read_own_or_admin" on public.profiles
 for select to authenticated
 using (user_id = (select auth.uid()) or public.tarazkala_is_admin());
+
+drop policy if exists "profiles_insert_own" on public.profiles;
+create policy "profiles_insert_own" on public.profiles
+for insert to authenticated
+with check (user_id = (select auth.uid()));
 
 drop policy if exists "profiles_update_own_or_admin" on public.profiles;
 create policy "profiles_update_own_or_admin" on public.profiles
@@ -113,9 +95,7 @@ create policy "admin_users_read_self_or_admin" on public.admin_users
 for select to authenticated
 using (user_id = (select auth.uid()) or public.tarazkala_is_admin());
 -- Intentionally no client INSERT/UPDATE/DELETE policy for admin_users.
--- Add the first admin manually from SQL Editor only after that account signs up:
--- insert into public.admin_users(user_id)
--- select id from auth.users where phone = '+98XXXXXXXXXX';
+-- Add the first admin manually from SQL Editor only after that account signs up.
 
 drop policy if exists "products_public_read_active" on public.products;
 create policy "products_public_read_active" on public.products
@@ -164,5 +144,7 @@ create policy "points_admin_insert" on public.points_ledger
 for insert to authenticated
 with check (public.tarazkala_is_admin() and (created_by is null or created_by = (select auth.uid())));
 
--- No customer write policies for sales or points. Points are a ledger and are not
--- calculated automatically until the reward rules are approved.
+-- Profile rows are created by the app after authenticated sign-in.
+-- No trigger is installed on auth.users because managed BaaS projects may
+-- restrict ownership/trigger changes on that system table.
+-- Points are not calculated automatically until reward rules are approved.
