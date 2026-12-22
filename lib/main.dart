@@ -1,0 +1,317 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+void main() => runApp(const TarazKalaApp());
+
+const navy = Color(0xFF142B4A);
+const gold = Color(0xFFC9A34A);
+const ink = Color(0xFF172235);
+const muted = Color(0xFF718096);
+const page = Color(0xFFF5F7FA);
+
+class TarazKalaApp extends StatelessWidget {
+  const TarazKalaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: navy, primary: navy, secondary: gold),
+      scaffoldBackgroundColor: page,
+      textTheme: GoogleFonts.vazirmatnTextTheme(),
+      appBarTheme: const AppBarTheme(backgroundColor: Colors.white, foregroundColor: navy, elevation: 0, centerTitle: false),
+    );
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'ترازکالا',
+      theme: base,
+      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+      home: const MainShell(),
+    );
+  }
+}
+
+class Product {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final String description;
+  const Product(this.title, this.subtitle, this.icon, this.description);
+}
+
+const products = <Product>[
+  Product('تقویت‌کننده شیشه‌بالابر', 'مناسب تعمیرکاران و مراکز برق خودرو', Icons.electrical_services, 'افزایش عملکرد و سرعت شیشه‌بالابر خودرو با نصب آسان و طراحی کاربردی. برای دریافت قیمت و شرایط همکاری، درخواست استعلام ثبت کنید.'),
+  Product('قطعات برقی خودرو', 'قطعات منتخب سیستم برق خودرو', Icons.bolt, 'مشخصات و موجودی این گروه از محصولات را از طریق درخواست استعلام دریافت کنید.'),
+  Product('لوازم جانبی خودرو', 'محصولات کاربردی و منتخب', Icons.directions_car, 'برای اطلاع از قیمت و شرایط تهیه محصول، درخواست خود را ارسال کنید.'),
+];
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int index = 0;
+  final titles = const ['خانه', 'محصولات', 'درخواست‌های من', 'حساب من'];
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      HomePage(onOpenProducts: () => setState(() => index = 1), onProduct: openProduct),
+      ProductsPage(onProduct: openProduct),
+      const EmptySection(title: 'درخواست‌های من', icon: Icons.receipt_long, message: 'پس از ثبت استعلام، وضعیت درخواست‌هایتان در این بخش نمایش داده می‌شود.'),
+      const AccountPage(),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          const BrandMark(size: 34),
+          const SizedBox(width: 10),
+          Text(titles[index], style: const TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        actions: [IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())), icon: const Icon(Icons.person_outline))],
+      ),
+      body: IndexedStack(index: index, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: (v) => setState(() => index = v),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
+          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'محصولات'),
+          NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'درخواست‌ها'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حساب من'),
+        ],
+      ),
+    );
+  }
+
+  void openProduct(Product product) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ProductPage(product: product)));
+  }
+}
+
+class BrandMark extends StatelessWidget {
+  final double size;
+  const BrandMark({super.key, this.size = 42});
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size, height: size,
+    decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(size * .28)),
+    child: Icon(Icons.settings, color: gold, size: size * .65),
+  );
+}
+
+class HomePage extends StatelessWidget {
+  final VoidCallback onOpenProducts;
+  final ValueChanged<Product> onProduct;
+  const HomePage({super.key, required this.onOpenProducts, required this.onProduct});
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(18),
+    children: [
+      Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(gradient: const LinearGradient(colors: [navy, Color(0xFF24466E)]), borderRadius: BorderRadius.circular(24)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('ترازکالا', style: TextStyle(color: gold, fontSize: 15, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('خرید مطمئن،\nهمکاری هوشمندانه', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.6, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          const Text('محصول موردنظرتان را انتخاب کنید و قیمت و شرایط را استعلام بگیرید.', style: TextStyle(color: Colors.white70, height: 1.9)),
+          const SizedBox(height: 18),
+          FilledButton.icon(onPressed: onOpenProducts, icon: const Icon(Icons.arrow_back), label: const Text('مشاهده محصولات'), style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: navy)),
+        ]),
+      ),
+      const SizedBox(height: 24),
+      const SectionHeading('محصولات منتخب'),
+      const SizedBox(height: 12),
+      ProductTile(product: products.first, onTap: () => onProduct(products.first), featured: true),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: _InfoCard(icon: Icons.price_check, title: 'استعلام قیمت', text: 'بدون نمایش عمومی قیمت')),
+        const SizedBox(width: 10),
+        Expanded(child: _InfoCard(icon: Icons.support_agent, title: 'پشتیبانی', text: 'پیگیری درخواست شما')),
+      ]),
+      const SizedBox(height: 22),
+      const SectionHeading('دسته‌بندی‌ها'),
+      const SizedBox(height: 10),
+      ...products.skip(1).map((p) => ProductTile(product: p, onTap: () => onProduct(p))),
+    ],
+  );
+}
+
+class ProductsPage extends StatelessWidget {
+  final ValueChanged<Product> onProduct;
+  const ProductsPage({super.key, required this.onProduct});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('محصولات ترازکالا', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+    const SizedBox(height: 6),
+    const Text('برای دریافت قیمت، وارد صفحه محصول شوید و استعلام ثبت کنید.', style: TextStyle(color: muted, height: 1.8)),
+    const SizedBox(height: 14),
+    ...products.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: ProductTile(product: p, onTap: () => onProduct(p)))),
+  ]);
+}
+
+class ProductTile extends StatelessWidget {
+  final Product product;
+  final VoidCallback onTap;
+  final bool featured;
+  const ProductTile({super.key, required this.product, required this.onTap, this.featured = false});
+  @override
+  Widget build(BuildContext context) => Card(
+    elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE7ECF2))),
+    child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+      Container(width: featured ? 74 : 58, height: featured ? 74 : 58, decoration: BoxDecoration(color: const Color(0xFFF0F3F8), borderRadius: BorderRadius.circular(15)), child: Icon(product.icon, color: navy, size: 30)),
+      const SizedBox(width: 13),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(product.title, style: const TextStyle(fontWeight: FontWeight.w800, color: ink)),
+        const SizedBox(height: 4),
+        Text(product.subtitle, style: const TextStyle(color: muted, fontSize: 12, height: 1.6)),
+        const SizedBox(height: 5),
+        const Text('استعلام قیمت', style: TextStyle(color: navy, fontWeight: FontWeight.bold, fontSize: 12)),
+      ])),
+      const Icon(Icons.chevron_left, color: muted),
+    ]))),
+  );
+}
+
+class ProductPage extends StatelessWidget {
+  final Product product;
+  const ProductPage({super.key, required this.product});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('جزئیات محصول')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Container(height: 190, decoration: BoxDecoration(color: const Color(0xFFE9EEF5), borderRadius: BorderRadius.circular(22)), child: Icon(product.icon, size: 86, color: navy)),
+      const SizedBox(height: 20),
+      Text(product.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 8),
+      Text(product.description, style: const TextStyle(color: muted, height: 2)),
+      const SizedBox(height: 18),
+      const _Notice(text: 'قیمت محصولات در اپلیکیشن به‌صورت عمومی نمایش داده نمی‌شود. پس از بررسی درخواست، قیمت و شرایط برای شما ارسال خواهد شد.'),
+      const SizedBox(height: 22),
+      FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuotePage(product: product))), icon: const Icon(Icons.request_quote_outlined), label: const Text('درخواست استعلام قیمت')),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())), icon: const Icon(Icons.login), label: const Text('ورود / ثبت‌نام برای ثبت درخواست')),
+    ]),
+  );
+}
+
+class QuotePage extends StatefulWidget {
+  final Product product;
+  const QuotePage({super.key, required this.product});
+  @override
+  State<QuotePage> createState() => _QuotePageState();
+}
+class _QuotePageState extends State<QuotePage> {
+  final count = TextEditingController(text: '1');
+  final note = TextEditingController();
+  @override
+  void dispose() { count.dispose(); note.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('ثبت درخواست استعلام')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Text(widget.product.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: ink)),
+      const SizedBox(height: 18),
+      const Text('تعداد موردنیاز'),
+      const SizedBox(height: 7),
+      TextField(controller: count, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: 'تعداد', border: OutlineInputBorder())),
+      const SizedBox(height: 16),
+      const Text('توضیحات (اختیاری)'),
+      const SizedBox(height: 7),
+      TextField(controller: note, maxLines: 4, decoration: const InputDecoration(hintText: 'توضیحات یا شرایط موردنظر...', border: OutlineInputBorder())),
+      const SizedBox(height: 20),
+      FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())), child: const Text('ادامه و ورود به حساب کاربری')),
+      const SizedBox(height: 8),
+      const Text('برای ارسال نهایی استعلام، ابتدا باید وارد حساب کاربری شوید یا ثبت‌نام کنید.', style: TextStyle(color: muted, height: 1.8, fontSize: 12)),
+    ]),
+  );
+}
+
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+class _AuthPageState extends State<AuthPage> {
+  bool register = false;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(register ? 'ثبت‌نام' : 'ورود به ترازکالا')),
+    body: ListView(padding: const EdgeInsets.all(22), children: [
+      const Center(child: BrandMark(size: 68)),
+      const SizedBox(height: 18),
+      Text(register ? 'ساخت حساب کاربری' : 'خوش آمدید', textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 22),
+      if (register) const _InputLabel(label: 'نام و نام خانوادگی', hint: 'نام شما'),
+      const _InputLabel(label: 'شماره موبایل', hint: '09xxxxxxxxx', keyboard: TextInputType.phone),
+      const _InputLabel(label: 'رمز عبور', hint: 'رمز عبور', obscure: true),
+      const SizedBox(height: 10),
+      FilledButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتصال ورود و ثبت‌نام به سرور در مرحله بعد پیاده‌سازی می‌شود.'))), child: Text(register ? 'ثبت‌نام' : 'ورود')),
+      TextButton(onPressed: () => setState(() => register = !register), child: Text(register ? 'قبلاً حساب دارید؟ ورود' : 'حساب ندارید؟ ثبت‌نام کنید')),
+    ]),
+  );
+}
+
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(20)), child: const Row(children: [
+      CircleAvatar(backgroundColor: Colors.white24, child: Icon(Icons.person, color: Colors.white)),
+      SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('حساب کاربری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text('برای مشاهده اطلاعات وارد شوید', style: TextStyle(color: Colors.white70, fontSize: 12))])),
+    ])),
+    const SizedBox(height: 14),
+    _AccountItem(icon: Icons.login, title: 'ورود / ثبت‌نام', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage()))),
+    const _AccountItem(icon: Icons.card_giftcard, title: 'طرح‌ها و اعتبارات', subtitle: 'زیرساخت قابل توسعه؛ فعال‌سازی پس از نهایی‌شدن قوانین'),
+    const _AccountItem(icon: Icons.people_outline, title: 'معرفی دوستان'),
+    const _AccountItem(icon: Icons.history, title: 'تاریخچه فعالیت'),
+    const _AccountItem(icon: Icons.settings_outlined, title: 'اطلاعات حساب'),
+  ]);
+}
+
+class EmptySection extends StatelessWidget {
+  final String title, message;
+  final IconData icon;
+  const EmptySection({super.key, required this.title, required this.icon, required this.message});
+  @override
+  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+    Icon(icon, size: 58, color: gold), const SizedBox(height: 14),
+    Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: ink)),
+    const SizedBox(height: 8), Text(message, textAlign: TextAlign.center, style: const TextStyle(color: muted, height: 1.8)),
+  ])));
+}
+
+class SectionHeading extends StatelessWidget {
+  final String text;
+  const SectionHeading(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Text(text, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: ink));
+}
+class _InfoCard extends StatelessWidget {
+  final IconData icon; final String title, text;
+  const _InfoCard({required this.icon, required this.title, required this.text});
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: gold), const SizedBox(height: 8), Text(title, style: const TextStyle(fontWeight: FontWeight.bold, color: ink)), Text(text, style: const TextStyle(fontSize: 11, color: muted))]));
+}
+class _Notice extends StatelessWidget {
+  final String text;
+  const _Notice({required this.text});
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFEBD9A8))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.info_outline, color: gold), const SizedBox(width: 9), Expanded(child: Text(text, style: const TextStyle(height: 1.8, fontSize: 12, color: ink)))]));
+}
+class _InputLabel extends StatelessWidget {
+  final String label, hint; final bool obscure; final TextInputType keyboard;
+  const _InputLabel({required this.label, required this.hint, this.obscure = false, this.keyboard = TextInputType.text});
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 7), TextField(obscureText: obscure, keyboardType: keyboard, decoration: InputDecoration(hintText: hint, border: const OutlineInputBorder()))]));
+}
+class _AccountItem extends StatelessWidget {
+  final IconData icon; final String title; final String? subtitle; final VoidCallback? onTap;
+  const _AccountItem({required this.icon, required this.title, this.subtitle, this.onTap});
+  @override
+  Widget build(BuildContext context) => Card(elevation: 0, color: Colors.white, child: ListTile(onTap: onTap, leading: Icon(icon, color: navy), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(fontSize: 11)), trailing: const Icon(Icons.chevron_left)));
+}
