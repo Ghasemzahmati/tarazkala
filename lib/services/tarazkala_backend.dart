@@ -9,26 +9,43 @@ class TarazKalaBackend {
   static User? get currentUser => client.auth.currentUser;
   static bool get isSignedIn => currentUser != null;
 
+  static Future<void> _ensureMyProfile({String? fullName}) async {
+    final user = currentUser;
+    if (user == null) return;
+    await client.from('profiles').upsert({
+      'user_id': user.id,
+      'full_name': (fullName ?? user.userMetadata?['full_name'] ?? '').toString(),
+      'phone': user.phone,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'user_id');
+  }
+
   static Future<AuthResponse> signUp({
     required String phone,
     required String password,
     required String fullName,
-  }) {
-    return client.auth.signUp(
+  }) async {
+    final response = await client.auth.signUp(
       phone: phone.trim(),
       password: password,
       data: {'full_name': fullName.trim()},
     );
+    if (response.session != null) {
+      await _ensureMyProfile(fullName: fullName.trim());
+    }
+    return response;
   }
 
   static Future<AuthResponse> signIn({
     required String phone,
     required String password,
-  }) {
-    return client.auth.signInWithPassword(
+  }) async {
+    final response = await client.auth.signInWithPassword(
       phone: phone.trim(),
       password: password,
     );
+    await _ensureMyProfile();
+    return response;
   }
 
   static Future<void> signOut() => client.auth.signOut();
@@ -36,6 +53,7 @@ class TarazKalaBackend {
   static Future<Map<String, dynamic>?> myProfile() async {
     final user = currentUser;
     if (user == null) return null;
+    await _ensureMyProfile();
     final row = await client
         .from('profiles')
         .select()
