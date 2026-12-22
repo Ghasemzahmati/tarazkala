@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/arianet_config.dart';
+import 'services/tarazkala_backend.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -249,22 +250,109 @@ class AuthPage extends StatefulWidget {
   @override
   State<AuthPage> createState() => _AuthPageState();
 }
+
 class _AuthPageState extends State<AuthPage> {
+  final fullName = TextEditingController();
+  final phone = TextEditingController();
+  final password = TextEditingController();
   bool register = false;
+  bool loading = false;
+
+  @override
+  void dispose() {
+    fullName.dispose();
+    phone.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    if (phone.text.trim().isEmpty || password.text.isEmpty ||
+        (register && fullName.text.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لطفاً همه فیلدهای ضروری را تکمیل کنید.')),
+      );
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      if (register) {
+        final response = await TarazKalaBackend.signUp(
+          phone: phone.text.trim(),
+          password: password.text,
+          fullName: fullName.text.trim(),
+        );
+        if (!mounted) return;
+        final needsConfirmation = response.session == null;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(needsConfirmation
+              ? 'ثبت‌نام انجام شد. در صورت درخواست سامانه، شماره موبایل را تأیید کنید.'
+              : 'حساب شما با موفقیت ساخته شد.'),
+        ));
+        if (response.session != null) Navigator.pop(context);
+      } else {
+        await TarazKalaBackend.signIn(
+          phone: phone.text.trim(),
+          password: password.text,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('با موفقیت وارد شدید.')),
+        );
+        Navigator.pop(context);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('خطا در ارتباط با حساب کاربری: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(register ? 'ثبت‌نام' : 'ورود به ترازکالا')),
     body: ListView(padding: const EdgeInsets.all(22), children: [
       const Center(child: BrandMark(size: 68)),
       const SizedBox(height: 18),
-      Text(register ? 'ساخت حساب کاربری' : 'خوش آمدید', textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: ink)),
+      Text(register ? 'ساخت حساب کاربری' : 'خوش آمدید',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: ink)),
       const SizedBox(height: 22),
-      if (register) const _InputLabel(label: 'نام و نام خانوادگی', hint: 'نام شما'),
-      const _InputLabel(label: 'شماره موبایل', hint: '09xxxxxxxxx', keyboard: TextInputType.phone),
-      const _InputLabel(label: 'رمز عبور', hint: 'رمز عبور', obscure: true),
-      const SizedBox(height: 10),
-      FilledButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتصال ورود و ثبت‌نام به سرور در مرحله بعد پیاده‌سازی می‌شود.'))), child: Text(register ? 'ثبت‌نام' : 'ورود')),
-      TextButton(onPressed: () => setState(() => register = !register), child: Text(register ? 'قبلاً حساب دارید؟ ورود' : 'حساب ندارید؟ ثبت‌نام کنید')),
+      if (register) ...[
+        const Text('نام و نام خانوادگی', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 7),
+        TextField(controller: fullName, decoration: const InputDecoration(hintText: 'نام شما', border: OutlineInputBorder())),
+        const SizedBox(height: 14),
+      ],
+      const Text('شماره موبایل', style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 7),
+      TextField(controller: phone, keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(hintText: '09xxxxxxxxx', border: OutlineInputBorder())),
+      const SizedBox(height: 14),
+      const Text('رمز عبور', style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 7),
+      TextField(controller: password, obscureText: true,
+          decoration: const InputDecoration(hintText: 'رمز عبور', border: OutlineInputBorder())),
+      const SizedBox(height: 18),
+      FilledButton(
+        onPressed: loading ? null : submit,
+        child: loading
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            : Text(register ? 'ثبت‌نام' : 'ورود'),
+      ),
+      TextButton(
+        onPressed: loading ? null : () => setState(() => register = !register),
+        child: Text(register ? 'قبلاً حساب دارید؟ ورود' : 'حساب ندارید؟ ثبت‌نام کنید'),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'ورود با شماره موبایل و رمز عبور انجام می‌شود. اگر تأیید شماره در تنظیمات آریانت فعال باشد، ممکن است مرحله تأیید نیز لازم شود.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: muted, fontSize: 12, height: 1.8),
+      ),
     ]),
   );
 }
