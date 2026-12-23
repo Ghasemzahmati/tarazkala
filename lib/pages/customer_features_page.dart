@@ -42,7 +42,7 @@ class _CustomerFeaturesPageState extends State<CustomerFeaturesPage> with Single
    TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد')),
    TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
    const Text('درخواست ابتدا برای بررسی مدیریت ارسال می‌شود و خرید قطعی نیست.',style:TextStyle(fontSize:11)),
-  ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:() async {final n=int.tryParse(qty.text);if(id==null||n==null||n<1){msg('تعداد معتبر وارد کنید.');return;}final p=products.firstWhere((x)=>(x['id'] as num).toInt()==id);try{await TarazKalaBackend.createPurchaseRequest(productId:id,title:p['title'].toString(),quantity:n,note:note.text);if(ctx.mounted)Navigator.pop(ctx);await load();msg('درخواست ارسال شد.');}catch(e){msg('خطا: $e');}},child:const Text('ارسال'))]})));
+  ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:() async {final n=int.tryParse(qty.text);if(id==null||n==null||n<1){msg('تعداد معتبر وارد کنید.');return;}final p=products.firstWhere((x)=>(x['id'] as num).toInt()==id);try{await TarazKalaBackend.createPurchaseRequest(productId:id,title:p['title'].toString(),quantity:n,note:note.text);if(ctx.mounted)Navigator.pop(ctx);await load();msg('درخواست ارسال شد.');}catch(e){msg('خطا: $e');}},child:const Text('ارسال'))])));
   qty.dispose();note.dispose();
  }
  Future<void> review() async {
@@ -53,7 +53,7 @@ class _CustomerFeaturesPageState extends State<CustomerFeaturesPage> with Single
    DropdownButtonFormField<int>(value:rating,items:List.generate(5,(i)=>DropdownMenuItem(value:i+1,child:Text('${i+1} از ۵ ستاره'))),onChanged:(v)=>sd(()=>rating=v??5)),
    TextField(controller:body,maxLines:3,decoration:const InputDecoration(labelText:'نظر شما')),
    const Text('نظر پس از تأیید مدیریت منتشر می‌شود.',style:TextStyle(fontSize:11)),
-  ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:() async {if(id==null||body.text.trim().length<3){msg('متن نظر را وارد کنید.');return;}try{await TarazKalaBackend.submitReview(productId:id!,rating:rating,body:body.text.trim());if(ctx.mounted)Navigator.pop(ctx);msg('نظر در انتظار تأیید است.');}catch(e){msg('خطا: $e');}},child:const Text('ثبت نظر'))]})));
+  ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:() async {if(id==null||body.text.trim().length<3){msg('متن نظر را وارد کنید.');return;}try{await TarazKalaBackend.submitReview(productId:id!,rating:rating,body:body.text.trim());if(ctx.mounted)Navigator.pop(ctx);msg('نظر در انتظار تأیید است.');}catch(e){msg('خطا: $e');}},child:const Text('ثبت نظر'))])));
   body.dispose();
  }
  @override Widget build(BuildContext context){
