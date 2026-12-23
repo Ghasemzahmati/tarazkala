@@ -357,22 +357,215 @@ class _AuthPageState extends State<AuthPage> {
   );
 }
 
-class AccountPage extends StatelessWidget {
+class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
-    Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(20)), child: const Row(children: [
-      CircleAvatar(backgroundColor: Colors.white24, child: Icon(Icons.person, color: Colors.white)),
-      SizedBox(width: 12),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('حساب کاربری', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), Text('برای مشاهده اطلاعات وارد شوید', style: TextStyle(color: Colors.white70, fontSize: 12))])),
-    ])),
-    const SizedBox(height: 14),
-    _AccountItem(icon: Icons.login, title: 'ورود / ثبت‌نام', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage()))),
-    const _AccountItem(icon: Icons.card_giftcard, title: 'طرح‌ها و اعتبارات', subtitle: 'زیرساخت قابل توسعه؛ فعال‌سازی پس از نهایی‌شدن قوانین'),
-    const _AccountItem(icon: Icons.people_outline, title: 'معرفی دوستان'),
-    const _AccountItem(icon: Icons.history, title: 'تاریخچه فعالیت'),
-    const _AccountItem(icon: Icons.settings_outlined, title: 'اطلاعات حساب'),
-  ]);
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  bool loading = true;
+  bool admin = false;
+  Map<String, dynamic>? profile;
+  List<Map<String, dynamic>> sales = [];
+  List<Map<String, dynamic>> points = [];
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    loadAccount();
+  }
+
+  Future<void> loadAccount() async {
+    setState(() { loading = true; error = null; });
+    try {
+      if (!TarazKalaBackend.isSignedIn) {
+        setState(() { loading = false; profile = null; });
+        return;
+      }
+      final results = await Future.wait([
+        TarazKalaBackend.myProfile(),
+        TarazKalaBackend.isCurrentUserAdmin(),
+        TarazKalaBackend.mySales(),
+        TarazKalaBackend.myPointsLedger(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        profile = results[0] as Map<String, dynamic>?;
+        admin = results[1] as bool;
+        sales = results[2] as List<Map<String, dynamic>>;
+        points = results[3] as List<Map<String, dynamic>>;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  Future<void> openAuth() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage()));
+    if (mounted) loadAccount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    if (error != null) return Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('خطا در دریافت حساب: $error')));
+    if (!TarazKalaBackend.isSignedIn) {
+      return ListView(padding: const EdgeInsets.all(18), children: [
+        const _Notice(text: 'برای مشاهده سوابق خرید و امتیازات، وارد حساب کاربری خود شوید.'),
+        const SizedBox(height: 16),
+        FilledButton.icon(onPressed: openAuth, icon: const Icon(Icons.login), label: const Text('ورود / ثبت‌نام')),
+      ]);
+    }
+    final name = (profile?['full_name'] ?? 'مشتری ترازکالا').toString();
+    final totalPoints = points.fold<int>(0, (sum, row) => sum + ((row['points'] as num?)?.toInt() ?? 0));
+    return RefreshIndicator(
+      onRefresh: loadAccount,
+      child: ListView(padding: const EdgeInsets.all(18), children: [
+        Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(20)), child: Row(children: [
+          const CircleAvatar(backgroundColor: Colors.white24, child: Icon(Icons.person, color: Colors.white)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            Text(TarazKalaBackend.currentUser?.phone ?? '', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ])),
+        ])),
+        const SizedBox(height: 14),
+        if (admin) ...[
+          FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPanelPage())), icon: const Icon(Icons.admin_panel_settings), label: const Text('ورود به پنل مدیریت')),
+          const SizedBox(height: 14),
+        ],
+        Card(elevation: 0, child: ListTile(leading: const Icon(Icons.stars, color: gold), title: const Text('امتیازهای من'), trailing: Text('$totalPoints', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)))),
+        const SizedBox(height: 8),
+        const Text('سوابق خرید', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: ink)),
+        if (sales.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('هنوز خریدی برای حساب شما ثبت نشده است.', style: TextStyle(color: muted))),
+        ...sales.map((s) => Card(elevation: 0, child: ListTile(
+          leading: const Icon(Icons.receipt_long, color: navy),
+          title: Text((s['product_title'] ?? 'خرید').toString()),
+          subtitle: Text('تعداد: ${s['quantity']}'),
+          trailing: Text('${s['unit_price']} تومان', style: const TextStyle(fontSize: 11)),
+        ))),
+        const SizedBox(height: 12),
+        const Text('گردش امتیازات', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: ink)),
+        if (points.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('هنوز امتیازی ثبت نشده است.', style: TextStyle(color: muted))),
+        ...points.map((p) => ListTile(dense: true, leading: const Icon(Icons.stars, color: gold), title: Text((p['description'] ?? 'ثبت امتیاز').toString()), trailing: Text('${p['points']}'))),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(onPressed: () async { await TarazKalaBackend.signOut(); if (mounted) loadAccount(); }, icon: const Icon(Icons.logout), label: const Text('خروج از حساب')),
+      ]),
+    );
+  }
+}
+
+class AdminPanelPage extends StatefulWidget {
+  const AdminPanelPage({super.key});
+  @override
+  State<AdminPanelPage> createState() => _AdminPanelPageState();
+}
+
+class _AdminPanelPageState extends State<AdminPanelPage> {
+  bool loading = true;
+  List<Map<String, dynamic>> customers = [];
+  String? error;
+
+  @override
+  void initState() { super.initState(); loadCustomers(); }
+
+  Future<void> loadCustomers() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await TarazKalaBackend.customers();
+      if (!mounted) return;
+      setState(() { customers = rows; loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  Future<void> addProductDialog() async {
+    final title = TextEditingController();
+    final subtitle = TextEditingController();
+    final description = TextEditingController();
+    final image = TextEditingController();
+    await showDialog(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('افزودن محصول'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'نام محصول')),
+        TextField(controller: subtitle, decoration: const InputDecoration(labelText: 'توضیح کوتاه')),
+        TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'مشخصات و توضیحات')),
+        TextField(controller: image, decoration: const InputDecoration(labelText: 'آدرس تصویر (اختیاری)')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+        FilledButton(onPressed: () async {
+          if (title.text.trim().isEmpty) return;
+          try {
+            await TarazKalaBackend.addProduct(title: title.text.trim(), subtitle: subtitle.text.trim(), description: description.text.trim(), imageUrl: image.text.trim());
+            if (dialogContext.mounted) Navigator.pop(dialogContext);
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('محصول ثبت شد.')));
+          } catch (e) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطا: $e')));
+          }
+        }, child: const Text('ثبت محصول')),
+      ],
+    ));
+    title.dispose(); subtitle.dispose(); description.dispose(); image.dispose();
+  }
+
+  Future<void> saleDialog(Map<String, dynamic> customer) async {
+    final product = TextEditingController();
+    final quantity = TextEditingController(text: '1');
+    final price = TextEditingController();
+    final note = TextEditingController();
+    await showDialog(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text('ثبت خرید برای ${customer['full_name'] ?? customer['phone'] ?? 'مشتری'}'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: product, decoration: const InputDecoration(labelText: 'نام محصول')),
+        TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد')),
+        TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت واحد (تومان)')),
+        TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات (اختیاری)')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+        FilledButton(onPressed: () async {
+          final q = int.tryParse(quantity.text.trim());
+          final p = int.tryParse(price.text.trim());
+          if (product.text.trim().isEmpty || q == null || q < 1 || p == null || p < 0) return;
+          try {
+            await TarazKalaBackend.recordSale(customerId: customer['user_id'].toString(), productTitle: product.text.trim(), quantity: q, unitPrice: p, note: note.text.trim());
+            if (dialogContext.mounted) Navigator.pop(dialogContext);
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('خرید با موفقیت ثبت شد.')));
+          } catch (e) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطا در ثبت خرید: $e')));
+          }
+        }, child: const Text('ثبت خرید')),
+      ],
+    ));
+    product.dispose(); quantity.dispose(); price.dispose(); note.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('پنل مدیریت ترازکالا'), actions: [IconButton(onPressed: loadCustomers, icon: const Icon(Icons.refresh))]),
+    body: loading ? const Center(child: CircularProgressIndicator()) : error != null
+      ? Center(child: Text('خطا: $error'))
+      : ListView(padding: const EdgeInsets.all(16), children: [
+          FilledButton.icon(onPressed: addProductDialog, icon: const Icon(Icons.add_box_outlined), label: const Text('افزودن محصول')),
+          const SizedBox(height: 18),
+          Text('مشتریان ثبت‌نام‌شده: ${customers.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          const SizedBox(height: 8),
+          if (customers.isEmpty) const Text('هنوز مشتری ثبت‌نام نکرده است.'),
+          ...customers.map((c) => Card(elevation: 0, child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+            title: Text((c['full_name'] ?? 'بدون نام').toString()),
+            subtitle: Text((c['phone'] ?? '').toString()),
+            trailing: IconButton(tooltip: 'ثبت خرید تلفنی', onPressed: () => saleDialog(c), icon: const Icon(Icons.add_shopping_cart, color: navy)),
+          ))),
+        ]),
+  );
 }
 
 class EmptySection extends StatelessWidget {
@@ -404,12 +597,6 @@ class _Notice extends StatelessWidget {
   const _Notice({required this.text});
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFEBD9A8))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.info_outline, color: gold), const SizedBox(width: 9), Expanded(child: Text(text, style: const TextStyle(height: 1.8, fontSize: 12, color: ink)))]));
-}
-class _InputLabel extends StatelessWidget {
-  final String label, hint; final bool obscure; final TextInputType keyboard;
-  const _InputLabel({required this.label, required this.hint, this.obscure = false, this.keyboard = TextInputType.text});
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 7), TextField(obscureText: obscure, keyboardType: keyboard, decoration: InputDecoration(hintText: hint, border: const OutlineInputBorder()))]));
 }
 class _AccountItem extends StatelessWidget {
   final IconData icon; final String title; final String? subtitle; final VoidCallback? onTap;
