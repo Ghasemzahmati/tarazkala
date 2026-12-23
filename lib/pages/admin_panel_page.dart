@@ -21,11 +21,13 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
   List<Map<String,dynamic>> customers = [];
   List<Map<String,dynamic>> products = [];
   List<Map<String,dynamic>> sales = [];
+  List<Map<String,dynamic>> requests = [];
+  List<Map<String,dynamic>> reviews = [];
 
   @override
   void initState() {
     super.initState();
-    tabs = TabController(length: 4, vsync: this);
+    tabs = TabController(length: 6, vsync: this);
     refreshAll();
   }
 
@@ -39,12 +41,16 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         TarazKalaBackend.customers(),
         TarazKalaBackend.adminProducts(),
         TarazKalaBackend.allSales(),
+        TarazKalaBackend.adminPurchaseRequests(),
+        TarazKalaBackend.adminReviews(),
       ]);
       if (!mounted) return;
       setState(() {
         customers = values[0];
         products = values[1];
         sales = values[2];
+        requests = values[3];
+        reviews = values[4];
         loading = false;
       });
     } catch (e) {
@@ -198,12 +204,12 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     return Scaffold(
       appBar:AppBar(title:const Text('مدیریت ترازکالا'),actions:[IconButton(onPressed:refreshAll,icon:const Icon(Icons.refresh))],
         bottom:TabBar(controller:tabs,isScrollable:true,tabs:const[
-          Tab(text:'محصولات'),Tab(text:'مشتریان'),Tab(text:'خریدها'),Tab(text:'امتیازها'),
+          Tab(text:'محصولات'),Tab(text:'مشتریان'),Tab(text:'خریدها'),Tab(text:'امتیازها'),Tab(text:'درخواست خرید'),Tab(text:'نظرات'),
         ])),
       body:loading ? const Center(child:CircularProgressIndicator()) : error!=null
         ? Center(child:Padding(padding:const EdgeInsets.all(20),child:Text('خطا در دریافت اطلاعات: $error')))
         : TabBarView(controller:tabs,children:[
-          _productsTab(),_customersTab(),_salesTab(),_pointsTab(),
+          _productsTab(),_customersTab(),_salesTab(),_pointsTab(),_requestsTab(),_reviewsTab(),
         ]),
     );
   }
@@ -256,6 +262,27 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
       title:Text((s['product_title']??'خرید').toString()),
       subtitle:Text('تعداد: ${s['quantity']}  |  مشتری: ${s['customer_id']}'),
       trailing:Text('${((s['unit_price'] as num?)??0).toInt()*((s['quantity'] as num?)??0).toInt()} تومان',style:const TextStyle(fontSize:11)),
+    ))),
+  ]);
+
+
+  Widget _requestsTab()=>ListView(padding:const EdgeInsets.all(12),children:[
+    if(requests.isEmpty) const Text('درخواست خریدی ثبت نشده است.'),
+    ...requests.map((r)=>Card(elevation:0,child:ListTile(
+      title:Text((r['product_title']??'').toString()),
+      subtitle:Text('تعداد: ${r['quantity']} | مشتری: ${r['customer_id']}\nوضعیت: ${r['status']}'),
+      isThreeLine:true,
+      trailing:PopupMenuButton<String>(onSelected:(v) async {try{await TarazKalaBackend.updatePurchaseRequest(id:(r['id'] as num).toInt(),status:v);message(v=='approved'?'درخواست تأیید شد.':'درخواست رد شد.');await refreshAll();}catch(e){message('خطا: $e');}},itemBuilder:(_)=>const[PopupMenuItem(value:'approved',child:Text('تأیید درخواست')),PopupMenuItem(value:'rejected',child:Text('رد درخواست'))]),
+    ))),
+  ]);
+
+  Widget _reviewsTab()=>ListView(padding:const EdgeInsets.all(12),children:[
+    if(reviews.isEmpty) const Text('نظری برای بررسی وجود ندارد.'),
+    ...reviews.map((r)=>Card(elevation:0,child:ListTile(
+      title:Text('امتیاز: ${r['rating']} از ۵'),
+      subtitle:Text((r['body']??'').toString()),
+      isThreeLine:true,
+      trailing:PopupMenuButton<String>(onSelected:(v) async {try{await TarazKalaBackend.reviewModerate(id:(r['id'] as num).toInt(),status:v);message(v=='approved'?'نظر منتشر شد.':'نظر رد شد.');await refreshAll();}catch(e){message('خطا: $e');}},itemBuilder:(_)=>const[PopupMenuItem(value:'approved',child:Text('تأیید و انتشار')),PopupMenuItem(value:'rejected',child:Text('رد نظر'))]),
     ))),
   ]);
 
