@@ -125,10 +125,10 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
           if (!active) {
             final latest = await TarazKalaBackend.adminProducts();
             final created = latest.firstWhere((p)=>p['title']==title.text.trim());
-            await TarazKalaBackend.updateProduct(id:(created['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:image.text.trim(),isActive:false);
+            await TarazKalaBackend.updateProduct(id:(created['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,isActive:false);
           }
         } else {
-          await TarazKalaBackend.updateProduct(id:(item['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:image.text.trim(),isActive:active);
+          await TarazKalaBackend.updateProduct(id:(item['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,isActive:active);
         }
         message('اطلاعات محصول ذخیره شد.');
         await refreshAll();
