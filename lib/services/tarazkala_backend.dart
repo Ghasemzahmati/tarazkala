@@ -276,7 +276,7 @@ class TarazKalaBackend {
   static Future<void> submitReview({required int productId, required int rating, required String body}) async {
     final user=currentUser;
     if(user==null) throw const AuthException('ابتدا وارد حساب شوید.');
-    await client.from('product_reviews').upsert({'product_id':productId,'customer_id':user.id,'rating':rating,'body':body,'status':'pending'},onConflict:'product_id,customer_id');
+    await client.from('product_reviews').insert({'product_id':productId,'customer_id':user.id,'rating':rating,'body':body,'status':'pending'});
   }
 
   static Future<List<Map<String,dynamic>>> rewardProducts() async {
