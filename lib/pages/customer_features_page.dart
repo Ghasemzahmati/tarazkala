@@ -20,8 +20,18 @@ class _CustomerFeaturesPageState extends State<CustomerFeaturesPage> with Single
    final r=await Future.wait([TarazKalaBackend.myProfile(),TarazKalaBackend.products(),TarazKalaBackend.rewardProducts(),TarazKalaBackend.myPurchaseRequests(),TarazKalaBackend.mySales(),TarazKalaBackend.myPointsLedger(),TarazKalaBackend.myCreditLedger()]);
    final p=r[5] as List<Map<String,dynamic>>; final c=r[6] as List<Map<String,dynamic>>;
    if(!mounted)return;
-   setState(()=>{referral:(r[0] as Map<String,dynamic>?)?['referral_code']?.toString()??'',products:r[1] as List<Map<String,dynamic>>,rewards:r[2] as List<Map<String,dynamic>>,requests:r[3] as List<Map<String,dynamic>>,sales:r[4] as List<Map<String,dynamic>>,pointRows:p,creditRows:c,points:p.fold<int>(0,(s,x)=>s+((x['points'] as num?)?.toInt()??0)),credit:c.fold<int>(0,(s,x)=>s+((x['amount'] as num?)?.toInt()??0)),loading:false,error:null});
-  } catch(e){if(mounted)setState(()=>{loading:false,error:e.toString()});}
+   setState(() {
+    referral=(r[0] as Map<String,dynamic>?)?['referral_code']?.toString()??'';
+    products=r[1] as List<Map<String,dynamic>>;
+    rewards=r[2] as List<Map<String,dynamic>>;
+    requests=r[3] as List<Map<String,dynamic>>;
+    sales=r[4] as List<Map<String,dynamic>>;
+    pointRows=p; creditRows=c;
+    points=p.fold<int>(0,(s,x)=>s+((x['points'] as num?)?.toInt()??0));
+    credit=c.fold<int>(0,(s,x)=>s+((x['amount'] as num?)?.toInt()??0));
+    loading=false; error=null;
+   });
+  } catch(e){if(mounted)setState(() {loading=false;error=e.toString();});}
  }
  void msg(String s)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));
  Future<void> request() async {
