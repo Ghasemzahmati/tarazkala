@@ -292,7 +292,7 @@ class _AuthPageState extends State<AuthPage> {
         if (response.session != null) Navigator.pop(context);
       } else {
         await TarazKalaBackend.signIn(
-          phone: phone.text.trim(),
+          identifier: phone.text.trim(),
           password: password.text,
         );
         if (!mounted) return;
@@ -327,10 +327,10 @@ class _AuthPageState extends State<AuthPage> {
         TextField(controller: fullName, decoration: const InputDecoration(hintText: 'نام شما', border: OutlineInputBorder())),
         const SizedBox(height: 14),
       ],
-      const Text('شماره موبایل', style: TextStyle(fontWeight: FontWeight.bold)),
+      Text(register ? 'شماره موبایل' : 'شماره موبایل یا ایمیل', style: const TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 7),
-      TextField(controller: phone, keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(hintText: '09xxxxxxxxx', border: OutlineInputBorder())),
+      TextField(controller: phone, keyboardType: register ? TextInputType.phone : TextInputType.emailAddress,
+          decoration: InputDecoration(hintText: register ? '09xxxxxxxxx' : 'شماره موبایل یا ایمیل حساب', border: const OutlineInputBorder())),
       const SizedBox(height: 14),
       const Text('رمز عبور', style: TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 7),
@@ -349,7 +349,7 @@ class _AuthPageState extends State<AuthPage> {
       ),
       const SizedBox(height: 8),
       const Text(
-        'ورود با شماره موبایل و رمز عبور انجام می‌شود. اگر تأیید شماره در تنظیمات آریانت فعال باشد، ممکن است مرحله تأیید نیز لازم شود.',
+        'برای ورود می‌توانید از شماره موبایل یا ایمیلی که هنگام ساخت حساب ثبت کرده‌اید استفاده کنید. ثبت‌نام مشتریان با شماره موبایل انجام می‌شود.',
         textAlign: TextAlign.center,
         style: TextStyle(color: muted, fontSize: 12, height: 1.8),
       ),
