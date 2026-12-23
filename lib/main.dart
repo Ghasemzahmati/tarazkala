@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -233,7 +234,7 @@ class _ProductsPageState extends State<ProductsPage> {
   );
 }
 
-class ProductImage extends StatelessWidget {
+class ProductImage extends StatefulWidget {
   final String url;
   final double height;
   final double width;
@@ -241,28 +242,95 @@ class ProductImage extends StatelessWidget {
   const ProductImage({super.key, required this.url, required this.height, required this.width, this.fit = BoxFit.cover});
 
   @override
-  Widget build(BuildContext context) {
-    final value = url.trim();
-    if (value.isEmpty || Uri.tryParse(value)?.hasScheme != true) {
-      return Container(color: const Color(0xFFF0F3F8), child: const Icon(Icons.inventory_2_outlined, color: navy, size: 30));
+  State<ProductImage> createState() => _ProductImageState();
+}
+
+class _ProductImageState extends State<ProductImage> {
+  Future<Uint8List>? storageImage;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProductImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) _prepare();
+  }
+
+  void _prepare() {
+    final value = widget.url.trim();
+    final uri = Uri.tryParse(value);
+    if (value.isNotEmpty && uri != null && uri.pathSegments.contains('product-images')) {
+      storageImage = TarazKalaBackend.downloadProductImage(value);
+    } else {
+      storageImage = null;
     }
+  }
+
+  Widget _placeholder({bool failed = false}) => Container(
+    height: widget.height,
+    width: widget.width,
+    color: const Color(0xFFF0F3F8),
+    alignment: Alignment.center,
+    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Icon(failed ? Icons.broken_image_outlined : Icons.inventory_2_outlined, color: navy, size: 30),
+      if (failed) const Padding(
+        padding: EdgeInsets.only(top: 4),
+        child: Text('بارگذاری تصویر ناموفق بود', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, color: muted)),
+      ),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.url.trim();
+    if (value.isEmpty) return _placeholder();
+    if (storageImage != null) {
+      return FutureBuilder<Uint8List>(
+        future: storageImage,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return Container(
+              height: widget.height,
+              width: widget.width,
+              color: const Color(0xFFF0F3F8),
+              alignment: Alignment.center,
+              child: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+            );
+          }
+          if (snapshot.hasData) {
+            return Image.memory(
+              snapshot.data!,
+              height: widget.height,
+              width: widget.width,
+              fit: widget.fit,
+              errorBuilder: (_, __, ___) => _placeholder(failed: true),
+            );
+          }
+          // Fallback to the public URL if Storage's authenticated download fails.
+          return Image.network(
+            value,
+            height: widget.height,
+            width: widget.width,
+            fit: widget.fit,
+            errorBuilder: (_, __, ___) => _placeholder(failed: true),
+          );
+        },
+      );
+    }
+    if (Uri.tryParse(value)?.hasScheme != true) return _placeholder(failed: true);
     return Image.network(
       value,
-      height: height,
-      width: width,
-      fit: fit,
+      height: widget.height,
+      width: widget.width,
+      fit: widget.fit,
       loadingBuilder: (context, child, progress) => progress == null
           ? child
-          : Container(color: const Color(0xFFF0F3F8), alignment: Alignment.center, child: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
-      errorBuilder: (context, error, stack) => Container(
-        color: const Color(0xFFF0F3F8),
-        alignment: Alignment.center,
-        child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.broken_image_outlined, color: navy, size: 30),
-          SizedBox(height: 4),
-          Text('تصویر در دسترس نیست', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, color: muted)),
-        ]),
-      ),
+          : Container(height: widget.height, width: widget.width, color: const Color(0xFFF0F3F8), alignment: Alignment.center, child: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
+      errorBuilder: (_, __, ___) => _placeholder(failed: true),
     );
   }
 }
