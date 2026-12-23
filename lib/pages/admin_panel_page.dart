@@ -40,9 +40,9 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
       ]);
       if (!mounted) return;
       setState(() {
-        customers = values[0] as List<Map<String,dynamic>>;
-        products = values[1] as List<Map<String,dynamic>>;
-        sales = values[2] as List<Map<String,dynamic>>;
+        customers = values[0];
+        products = values[1];
+        sales = values[2];
         loading = false;
       });
     } catch (e) {
@@ -242,8 +242,19 @@ class _CustomerAdminDetailsState extends State<CustomerAdminDetails>{
       final all=await TarazKalaBackend.allSales();
       final pts=await TarazKalaBackend.customerPoints(id);
       if(!mounted)return;
-      setState(()=>{sales=all.where((s)=>s['customer_id']==id).toList(),points=pts,loading=false});
-    }catch(e){if(mounted)setState(()=>{error=e.toString(),loading=false});}
+      setState(() {
+        sales = all.where((s) => s['customer_id'] == id).toList();
+        points = pts;
+        loading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e.toString();
+          loading = false;
+        });
+      }
+    }
   }
   @override Widget build(BuildContext context)=>SafeArea(child:Padding(
     padding:EdgeInsets.only(left:18,right:18,top:20,bottom:MediaQuery.of(context).viewInsets.bottom+20),
