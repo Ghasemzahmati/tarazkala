@@ -45,18 +45,23 @@ class TarazKalaApp extends StatelessWidget {
 }
 
 class Product {
+  final int? id;
   final String title;
   final String subtitle;
-  final IconData icon;
   final String description;
-  const Product(this.title, this.subtitle, this.icon, this.description);
-}
+  final String imageUrl;
+  const Product({this.id, required this.title, this.subtitle = '', this.description = '', this.imageUrl = ''});
 
-const products = <Product>[
-  Product('تقویت‌کننده شیشه‌بالابر', 'مناسب تعمیرکاران و مراکز برق خودرو', Icons.electrical_services, 'افزایش عملکرد و سرعت شیشه‌بالابر خودرو با نصب آسان و طراحی کاربردی. برای دریافت قیمت و شرایط همکاری، درخواست استعلام ثبت کنید.'),
-  Product('قطعات برقی خودرو', 'قطعات منتخب سیستم برق خودرو', Icons.bolt, 'مشخصات و موجودی این گروه از محصولات را از طریق درخواست استعلام دریافت کنید.'),
-  Product('لوازم جانبی خودرو', 'محصولات کاربردی و منتخب', Icons.directions_car, 'برای اطلاع از قیمت و شرایط تهیه محصول، درخواست خود را ارسال کنید.'),
-];
+  factory Product.fromMap(Map<String, dynamic> row) => Product(
+    id: (row['id'] as num?)?.toInt(),
+    title: (row['title'] ?? '').toString(),
+    subtitle: (row['subtitle'] ?? '').toString(),
+    description: (row['description'] ?? '').toString(),
+    imageUrl: ((row['image_urls'] as List?)?.isNotEmpty ?? false)
+        ? (row['image_urls'] as List).first.toString()
+        : '',
+  );
+}
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -118,56 +123,103 @@ class BrandMark extends StatelessWidget {
   );
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   final VoidCallback onOpenProducts;
   final ValueChanged<Product> onProduct;
   const HomePage({super.key, required this.onOpenProducts, required this.onProduct});
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(18),
-    children: [
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(gradient: const LinearGradient(colors: [navy, Color(0xFF24466E)]), borderRadius: BorderRadius.circular(24)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('ترازکالا', style: TextStyle(color: gold, fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('خرید مطمئن،\nهمکاری هوشمندانه', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.6, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          const Text('محصول موردنظرتان را انتخاب کنید و قیمت و شرایط را استعلام بگیرید.', style: TextStyle(color: Colors.white70, height: 1.9)),
-          const SizedBox(height: 18),
-          FilledButton.icon(onPressed: onOpenProducts, icon: const Icon(Icons.arrow_back), label: const Text('مشاهده محصولات'), style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: navy)),
+  State<HomePage> createState() => _HomePageState();
+}
+class _HomePageState extends State<HomePage> {
+  bool loading = true;
+  List<Product> items = [];
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final rows = await TarazKalaBackend.products();
+      if (!mounted) return;
+      setState(() { items = rows.map(Product.fromMap).toList(); loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: load,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(18),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [navy, Color(0xFF24466E)]), borderRadius: BorderRadius.circular(24)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('ترازکالا', style: TextStyle(color: gold, fontSize: 15, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('خرید مطمئن،\\nهمکاری هوشمندانه', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.6, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const Text('محصول موردنظرتان را انتخاب کنید و قیمت و شرایط را استعلام بگیرید.', style: TextStyle(color: Colors.white70, height: 1.9)),
+            const SizedBox(height: 18),
+            FilledButton.icon(onPressed: widget.onOpenProducts, icon: const Icon(Icons.arrow_back), label: const Text('مشاهده محصولات'), style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: navy)),
+          ]),
+        ),
+        const SizedBox(height: 24),
+        const SectionHeading('محصولات منتخب'),
+        const SizedBox(height: 12),
+        if (loading && items.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
+        if (!loading && items.isEmpty) const Text('هنوز محصول فعالی منتشر نشده است.'),
+        ...items.take(4).map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: ProductTile(product: p, onTap: () => widget.onProduct(p), featured: true))),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: _InfoCard(icon: Icons.price_check, title: 'استعلام قیمت', text: 'بدون نمایش عمومی قیمت')),
+          const SizedBox(width: 10),
+          Expanded(child: _InfoCard(icon: Icons.support_agent, title: 'پشتیبانی', text: 'پیگیری درخواست شما')),
         ]),
-      ),
-      const SizedBox(height: 24),
-      const SectionHeading('محصولات منتخب'),
-      const SizedBox(height: 12),
-      ProductTile(product: products.first, onTap: () => onProduct(products.first), featured: true),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(child: _InfoCard(icon: Icons.price_check, title: 'استعلام قیمت', text: 'بدون نمایش عمومی قیمت')),
-        const SizedBox(width: 10),
-        Expanded(child: _InfoCard(icon: Icons.support_agent, title: 'پشتیبانی', text: 'پیگیری درخواست شما')),
-      ]),
-      const SizedBox(height: 22),
-      const SectionHeading('دسته‌بندی‌ها'),
-      const SizedBox(height: 10),
-      ...products.skip(1).map((p) => ProductTile(product: p, onTap: () => onProduct(p))),
-    ],
+        const SizedBox(height: 22),
+        OutlinedButton.icon(onPressed: widget.onOpenProducts, icon: const Icon(Icons.grid_view), label: const Text('مشاهده همه محصولات')),
+      ],
+    ),
   );
 }
 
-class ProductsPage extends StatelessWidget {
+class ProductsPage extends StatefulWidget {
   final ValueChanged<Product> onProduct;
   const ProductsPage({super.key, required this.onProduct});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
-    const Text('محصولات ترازکالا', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
-    const SizedBox(height: 6),
-    const Text('برای دریافت قیمت، وارد صفحه محصول شوید و استعلام ثبت کنید.', style: TextStyle(color: muted, height: 1.8)),
-    const SizedBox(height: 14),
-    ...products.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: ProductTile(product: p, onTap: () => onProduct(p)))),
-  ]);
+  State<ProductsPage> createState() => _ProductsPageState();
+}
+class _ProductsPageState extends State<ProductsPage> {
+  bool loading = true;
+  String? error;
+  List<Product> items = [];
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await TarazKalaBackend.products();
+      if (!mounted) return;
+      setState(() { items = rows.map(Product.fromMap).toList(); loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: load,
+    child: ListView(padding: const EdgeInsets.all(18), physics: const AlwaysScrollableScrollPhysics(), children: [
+      const Text('محصولات ترازکالا', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 6),
+      const Text('برای دریافت قیمت، وارد صفحه محصول شوید و استعلام ثبت کنید.', style: TextStyle(color: muted, height: 1.8)),
+      const SizedBox(height: 14),
+      if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
+      if (error != null) Text('خطا در دریافت محصولات: $error'),
+      if (!loading && error == null && items.isEmpty) const Text('هنوز محصول فعالی منتشر نشده است.'),
+      ...items.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: ProductTile(product: p, onTap: () => widget.onProduct(p)))),
+    ]),
+  );
 }
 
 class ProductTile extends StatelessWidget {
@@ -179,7 +231,13 @@ class ProductTile extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE7ECF2))),
     child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-      Container(width: featured ? 74 : 58, height: featured ? 74 : 58, decoration: BoxDecoration(color: const Color(0xFFF0F3F8), borderRadius: BorderRadius.circular(15)), child: Icon(product.icon, color: navy, size: 30)),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: SizedBox(width: featured ? 74 : 58, height: featured ? 74 : 58,
+          child: product.imageUrl.isNotEmpty
+            ? Image.network(product.imageUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFF0F3F8), child: const Icon(Icons.broken_image_outlined, color: navy)))
+            : Container(color: const Color(0xFFF0F3F8), child: const Icon(Icons.inventory_2_outlined, color: navy, size: 30))),
+      ),
       const SizedBox(width: 13),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(product.title, style: const TextStyle(fontWeight: FontWeight.w800, color: ink)),
@@ -200,7 +258,10 @@ class ProductPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('جزئیات محصول')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
-      Container(height: 190, decoration: BoxDecoration(color: const Color(0xFFE9EEF5), borderRadius: BorderRadius.circular(22)), child: Icon(product.icon, size: 86, color: navy)),
+      ClipRRect(borderRadius: BorderRadius.circular(22), child: SizedBox(height: 210, width: double.infinity,
+        child: product.imageUrl.isNotEmpty
+          ? Image.network(product.imageUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFE9EEF5), child: const Icon(Icons.broken_image_outlined, size: 86, color: navy)))
+          : Container(color: const Color(0xFFE9EEF5), child: const Icon(Icons.inventory_2_outlined, size: 86, color: navy)))),
       const SizedBox(height: 20),
       Text(product.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
       const SizedBox(height: 8),
@@ -215,34 +276,18 @@ class ProductPage extends StatelessWidget {
   );
 }
 
-class QuotePage extends StatefulWidget {
+class QuotePage extends StatelessWidget {
   final Product product;
   const QuotePage({super.key, required this.product});
-  @override
-  State<QuotePage> createState() => _QuotePageState();
-}
-class _QuotePageState extends State<QuotePage> {
-  final count = TextEditingController(text: '1');
-  final note = TextEditingController();
-  @override
-  void dispose() { count.dispose(); note.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('ثبت درخواست استعلام')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
-      Text(widget.product.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: ink)),
+      Text(product.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: ink)),
       const SizedBox(height: 18),
-      const Text('تعداد موردنیاز'),
-      const SizedBox(height: 7),
-      TextField(controller: count, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: 'تعداد', border: OutlineInputBorder())),
-      const SizedBox(height: 16),
-      const Text('توضیحات (اختیاری)'),
-      const SizedBox(height: 7),
-      TextField(controller: note, maxLines: 4, decoration: const InputDecoration(hintText: 'توضیحات یا شرایط موردنظر...', border: OutlineInputBorder())),
+      const Text('برای ثبت درخواست، ابتدا وارد حساب کاربری شوید یا ثبت‌نام کنید.'),
       const SizedBox(height: 20),
       FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())), child: const Text('ادامه و ورود به حساب کاربری')),
-      const SizedBox(height: 8),
-      const Text('برای ارسال نهایی استعلام، ابتدا باید وارد حساب کاربری شوید یا ثبت‌نام کنید.', style: TextStyle(color: muted, height: 1.8, fontSize: 12)),
     ]),
   );
 }
