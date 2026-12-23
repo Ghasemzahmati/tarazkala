@@ -220,4 +220,60 @@ class TarazKalaBackend {
       'created_by': user.id,
     });
   }
+
+  static Future<List<Map<String, dynamic>>> myPurchaseRequests() async {
+    final rows = await client.from('purchase_requests').select().order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<void> createPurchaseRequest({required int? productId, required String title, required int quantity, String note = ''}) async {
+    final user = currentUser;
+    if (user == null) throw const AuthException('ابتدا وارد حساب شوید.');
+    await client.from('purchase_requests').insert({'customer_id':user.id,'product_id':productId,'product_title':title,'quantity':quantity,'note':note});
+  }
+
+  static Future<List<Map<String, dynamic>>> reviewsForProduct(int productId) async {
+    final rows = await client.from('product_reviews').select('id,rating,body,created_at,customer_id').eq('product_id',productId).eq('status','approved').order('created_at',ascending:false);
+    return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<void> submitReview({required int productId, required int rating, required String body}) async {
+    final user=currentUser;
+    if(user==null) throw const AuthException('ابتدا وارد حساب شوید.');
+    await client.from('product_reviews').upsert({'product_id':productId,'customer_id':user.id,'rating':rating,'body':body,'status':'pending'},onConflict:'product_id,customer_id');
+  }
+
+  static Future<List<Map<String,dynamic>>> rewardProducts() async {
+    final rows=await client.from('reward_products').select().eq('is_active',true).order('required_points');
+    return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<List<Map<String,dynamic>>> myCreditLedger() async {
+    final rows=await client.from('credit_ledger').select('id,amount,description,created_at').order('created_at',ascending:false);
+    return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<String?> myReferralCode() async {
+    final row=await myProfile();
+    return row?['referral_code']?.toString();
+  }
+
+  static Future<List<Map<String,dynamic>>> adminPurchaseRequests() async {
+    final rows=await client.from('purchase_requests').select().order('created_at',ascending:false);
+    return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<void> updatePurchaseRequest({required int id,required String status,String adminNote=''}) async {
+    await client.from('purchase_requests').update({'status':status,'admin_note':adminNote,'updated_at':DateTime.now().toUtc().toIso8601String()}).eq('id',id);
+  }
+
+  static Future<List<Map<String,dynamic>>> adminReviews() async {
+    final rows=await client.from('product_reviews').select().order('created_at',ascending:false);
+    return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<void> reviewModerate({required int id,required String status}) async {
+    await client.from('product_reviews').update({'status':status,'reviewed_at':DateTime.now().toUtc().toIso8601String()}).eq('id',id);
+  }
+
 }
