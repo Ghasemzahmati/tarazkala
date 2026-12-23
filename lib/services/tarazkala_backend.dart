@@ -116,12 +116,14 @@ class TarazKalaBackend {
     String subtitle = '',
     String description = '',
     String imageUrl = '',
+    int pointsPerUnit = 0,
   }) async {
     await client.from('products').insert({
       'title': title,
       'subtitle': subtitle,
       'description': description,
       'image_urls': imageUrl.trim().isEmpty ? <String>[] : <String>[imageUrl.trim()],
+      'points_per_unit': pointsPerUnit,
       'is_active': true,
     });
   }
@@ -191,12 +193,14 @@ class TarazKalaBackend {
     required String description,
     required String imageUrl,
     required bool isActive,
+    int pointsPerUnit = 0,
   }) async {
     await client.from('products').update({
       'title': title,
       'subtitle': subtitle,
       'description': description,
       'image_urls': imageUrl.trim().isEmpty ? <String>[] : <String>[imageUrl.trim()],
+      'points_per_unit': pointsPerUnit,
       'is_active': isActive,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', id);
@@ -282,6 +286,36 @@ class TarazKalaBackend {
   static Future<List<Map<String,dynamic>>> rewardProducts() async {
     final rows=await client.from('reward_products').select().eq('is_active',true).order('required_points');
     return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<List<Map<String,dynamic>>> adminRewardProducts() async {
+    final rows=await client.from('reward_products').select().order('required_points');
+    return List<Map<String,dynamic>>.from(rows);
+  }
+
+  static Future<void> saveRewardProduct({
+    int? id,
+    required String title,
+    required String description,
+    required int requiredPoints,
+    required bool isActive,
+  }) async {
+    final data = {
+      'title': title,
+      'description': description,
+      'required_points': requiredPoints,
+      'required_credit': 0,
+      'is_active': isActive,
+    };
+    if (id == null) {
+      await client.from('reward_products').insert(data);
+    } else {
+      await client.from('reward_products').update(data).eq('id', id);
+    }
+  }
+
+  static Future<void> deleteRewardProduct(int id) async {
+    await client.from('reward_products').delete().eq('id', id);
   }
 
   static Future<List<Map<String,dynamic>>> myCreditLedger() async {
