@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Typed access to the TarazKala backend.
@@ -122,6 +123,24 @@ class TarazKalaBackend {
       'image_urls': imageUrl.trim().isEmpty ? <String>[] : <String>[imageUrl.trim()],
       'is_active': true,
     });
+  }
+
+
+  static Future<String> uploadProductImage(File file) async {
+    final extension = file.path.split('.').last.toLowerCase();
+    final contentType = switch (extension) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      _ => 'image/jpeg',
+    };
+    final path = 'products/${DateTime.now().microsecondsSinceEpoch}.$extension';
+    await client.storage.from('product-images').upload(
+      path,
+      file,
+      fileOptions: FileOptions(contentType: contentType, upsert: false),
+    );
+    return client.storage.from('product-images').getPublicUrl(path);
   }
 
   static Future<List<Map<String, dynamic>>> adminProducts() async {
