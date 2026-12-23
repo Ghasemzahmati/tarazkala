@@ -52,15 +52,26 @@ class Product {
   final String imageUrl;
   const Product({this.id, required this.title, this.subtitle = '', this.description = '', this.imageUrl = ''});
 
-  factory Product.fromMap(Map<String, dynamic> row) => Product(
-    id: (row['id'] as num?)?.toInt(),
-    title: (row['title'] ?? '').toString(),
-    subtitle: (row['subtitle'] ?? '').toString(),
-    description: (row['description'] ?? '').toString(),
-    imageUrl: ((row['image_urls'] as List?)?.isNotEmpty ?? false)
-        ? (row['image_urls'] as List).first.toString()
-        : '',
-  );
+  factory Product.fromMap(Map<String, dynamic> row) {
+    final rawImages = row['image_urls'];
+    String image = '';
+    if (rawImages is List && rawImages.isNotEmpty) {
+      image = rawImages.first?.toString().trim() ?? '';
+    } else if (rawImages is String && rawImages.trim().isNotEmpty) {
+      image = rawImages.trim();
+      if (image.startsWith('{') && image.endsWith('}')) {
+        image = image.substring(1, image.length - 1).trim();
+      }
+      image = image.replaceAll('"', '').trim();
+    }
+    return Product(
+      id: (row['id'] as num?)?.toInt(),
+      title: (row['title'] ?? '').toString(),
+      subtitle: (row['subtitle'] ?? '').toString(),
+      description: (row['description'] ?? '').toString(),
+      imageUrl: image,
+    );
+  }
 }
 
 class MainShell extends StatefulWidget {
@@ -222,6 +233,40 @@ class _ProductsPageState extends State<ProductsPage> {
   );
 }
 
+class ProductImage extends StatelessWidget {
+  final String url;
+  final double height;
+  final double width;
+  final BoxFit fit;
+  const ProductImage({super.key, required this.url, required this.height, required this.width, this.fit = BoxFit.cover});
+
+  @override
+  Widget build(BuildContext context) {
+    final value = url.trim();
+    if (value.isEmpty || Uri.tryParse(value)?.hasScheme != true) {
+      return Container(color: const Color(0xFFF0F3F8), child: const Icon(Icons.inventory_2_outlined, color: navy, size: 30));
+    }
+    return Image.network(
+      value,
+      height: height,
+      width: width,
+      fit: fit,
+      loadingBuilder: (context, child, progress) => progress == null
+          ? child
+          : Container(color: const Color(0xFFF0F3F8), alignment: Alignment.center, child: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
+      errorBuilder: (context, error, stack) => Container(
+        color: const Color(0xFFF0F3F8),
+        alignment: Alignment.center,
+        child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.broken_image_outlined, color: navy, size: 30),
+          SizedBox(height: 4),
+          Text('تصویر در دسترس نیست', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, color: muted)),
+        ]),
+      ),
+    );
+  }
+}
+
 class ProductTile extends StatelessWidget {
   final Product product;
   final VoidCallback onTap;
@@ -233,10 +278,7 @@ class ProductTile extends StatelessWidget {
     child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(15),
-        child: SizedBox(width: featured ? 74 : 58, height: featured ? 74 : 58,
-          child: product.imageUrl.isNotEmpty
-            ? Image.network(product.imageUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFF0F3F8), child: const Icon(Icons.broken_image_outlined, color: navy)))
-            : Container(color: const Color(0xFFF0F3F8), child: const Icon(Icons.inventory_2_outlined, color: navy, size: 30))),
+        child: ProductImage(url: product.imageUrl, width: featured ? 74 : 58, height: featured ? 74 : 58),
       ),
       const SizedBox(width: 13),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -251,27 +293,133 @@ class ProductTile extends StatelessWidget {
   );
 }
 
-class ProductPage extends StatelessWidget {
+class ProductPage extends StatefulWidget {
   final Product product;
   const ProductPage({super.key, required this.product});
+  @override
+  State<ProductPage> createState() => _ProductPageState();
+}
+
+class _ProductPageState extends State<ProductPage> {
+  List<Map<String, dynamic>> reviews = [];
+  bool reviewsLoading = true;
+  bool sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    loadReviews();
+  }
+
+  Future<void> loadReviews() async {
+    final id = widget.product.id;
+    if (id == null) {
+      if (mounted) setState(() => reviewsLoading = false);
+      return;
+    }
+    try {
+      final rows = await TarazKalaBackend.reviewsForProduct(id);
+      if (mounted) setState(() { reviews = rows; reviewsLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() => reviewsLoading = false);
+    }
+  }
+
+  Future<void> writeReview() async {
+    if (!TarazKalaBackend.isSignedIn) {
+      final go = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('ورود به حساب کاربری'),
+        content: const Text('برای ثبت نظر ابتدا وارد حساب کاربری ترازکالا شوید.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ورود / ثبت‌نام')),
+        ],
+      ));
+      if (go == true && mounted) {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage()));
+      }
+      if (!TarazKalaBackend.isSignedIn || !mounted) return;
+    }
+
+    int rating = 5;
+    final body = TextEditingController();
+    final sent = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+      title: const Text('ثبت نظر درباره محصول'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<int>(
+          value: rating,
+          decoration: const InputDecoration(labelText: 'امتیاز شما'),
+          items: List.generate(5, (i) => DropdownMenuItem(value: i + 1, child: Text('${i + 1} از ۵ ستاره'))),
+          onChanged: (v) => setDialog(() => rating = v ?? 5),
+        ),
+        const SizedBox(height: 10),
+        TextField(controller: body, maxLines: 4, decoration: const InputDecoration(labelText: 'متن نظر شما', border: OutlineInputBorder())),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ارسال نظر')),
+      ],
+    )));
+    if (sent == true) {
+      if (body.text.trim().length < 3) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('متن نظر باید حداقل ۳ حرف باشد.')));
+      } else {
+        setState(() => sending = true);
+        try {
+          await TarazKalaBackend.submitReview(productId: widget.product.id!, rating: rating, body: body.text.trim());
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نظر شما ثبت شد و پس از تأیید مدیریت نمایش داده می‌شود.')));
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت نظر ناموفق بود: $e')));
+        } finally {
+          if (mounted) setState(() => sending = false);
+        }
+      }
+    }
+    body.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('جزئیات محصول')),
     body: ListView(padding: const EdgeInsets.all(20), children: [
-      ClipRRect(borderRadius: BorderRadius.circular(22), child: SizedBox(height: 210, width: double.infinity,
-        child: product.imageUrl.isNotEmpty
-          ? Image.network(product.imageUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFE9EEF5), child: const Icon(Icons.broken_image_outlined, size: 86, color: navy)))
-          : Container(color: const Color(0xFFE9EEF5), child: const Icon(Icons.inventory_2_outlined, size: 86, color: navy)))),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          height: 230,
+          width: double.infinity,
+          color: const Color(0xFFE9EEF5),
+          alignment: Alignment.center,
+          child: ProductImage(url: widget.product.imageUrl, height: 230, width: double.infinity, fit: BoxFit.contain),
+        ),
+      ),
       const SizedBox(height: 20),
-      Text(product.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
+      Text(widget.product.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
       const SizedBox(height: 8),
-      Text(product.description, style: const TextStyle(color: muted, height: 2)),
+      Text(widget.product.description, style: const TextStyle(color: muted, height: 2)),
       const SizedBox(height: 18),
       const _Notice(text: 'قیمت محصولات در اپلیکیشن به‌صورت عمومی نمایش داده نمی‌شود. پس از بررسی درخواست، قیمت و شرایط برای شما ارسال خواهد شد.'),
       const SizedBox(height: 22),
-      FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuotePage(product: product))), icon: const Icon(Icons.request_quote_outlined), label: const Text('درخواست استعلام قیمت')),
+      FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuotePage(product: widget.product))), icon: const Icon(Icons.request_quote_outlined), label: const Text('درخواست استعلام قیمت')),
+      const SizedBox(height: 26),
+      const Divider(),
+      const Text('نظرات مشتریان', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 8),
+      if (reviewsLoading) const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
+      if (!reviewsLoading && reviews.isEmpty) const Text('هنوز نظری برای این محصول منتشر نشده است.', style: TextStyle(color: muted)),
+      ...reviews.map((r) => Card(
+        elevation: 0,
+        child: ListTile(
+          leading: const Icon(Icons.account_circle_outlined, color: navy),
+          title: Text('${r['rating']} از ۵ ستاره'),
+          subtitle: Text((r['body'] ?? '').toString()),
+        ),
+      )),
       const SizedBox(height: 10),
-      OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())), icon: const Icon(Icons.login), label: const Text('ورود / ثبت‌نام برای ثبت درخواست')),
+      OutlinedButton.icon(
+        onPressed: sending ? null : writeReview,
+        icon: const Icon(Icons.rate_review_outlined),
+        label: Text(sending ? 'در حال ارسال...' : 'ثبت نظر درباره این محصول'),
+      ),
     ]),
   );
 }
