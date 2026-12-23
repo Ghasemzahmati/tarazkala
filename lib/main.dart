@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/arianet_config.dart';
 import 'services/tarazkala_backend.dart';
 import 'pages/admin_panel_page.dart';
+import 'pages/customer_features_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -441,6 +442,8 @@ class _AccountPageState extends State<AccountPage> {
         ],
         Card(elevation: 0, child: ListTile(leading: const Icon(Icons.stars, color: gold), title: const Text('امتیازهای من'), trailing: Text('$totalPoints', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)))),
         const SizedBox(height: 8),
+        FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerFeaturesPage())), icon: const Icon(Icons.dashboard_customize_outlined), label: const Text('امکانات مشتری: معرفی، امتیاز، درخواست و صورت‌حساب')),
+        const SizedBox(height: 14),
         const Text('سوابق خرید', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: ink)),
         if (sales.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('هنوز خریدی برای حساب شما ثبت نشده است.', style: TextStyle(color: muted))),
         ...sales.map((s) => Card(elevation: 0, child: ListTile(
