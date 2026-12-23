@@ -124,6 +124,61 @@ class TarazKalaBackend {
     });
   }
 
+  static Future<List<Map<String, dynamic>>> adminProducts() async {
+    final rows = await client.from('products').select().order('sort_order').order('id');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<void> updateProduct({
+    required int id,
+    required String title,
+    required String subtitle,
+    required String description,
+    required String imageUrl,
+    required bool isActive,
+  }) async {
+    await client.from('products').update({
+      'title': title,
+      'subtitle': subtitle,
+      'description': description,
+      'image_urls': imageUrl.trim().isEmpty ? <String>[] : <String>[imageUrl.trim()],
+      'is_active': isActive,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', id);
+  }
+
+  static Future<void> deleteProduct(int id) async {
+    await client.from('products').delete().eq('id', id);
+  }
+
+  static Future<List<Map<String, dynamic>>> allSales() async {
+    final rows = await client.from('sales')
+      .select('id,customer_id,product_title,quantity,unit_price,note,sold_at,created_at')
+      .order('sold_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<List<Map<String, dynamic>>> customerPoints(String customerId) async {
+    final rows = await client.from('points_ledger').select('id,points,description,created_at')
+      .eq('customer_id', customerId).order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<void> addPoints({
+    required String customerId,
+    required int points,
+    required String description,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw const AuthException('ابتدا وارد حساب مدیر شوید.');
+    await client.from('points_ledger').insert({
+      'customer_id': customerId,
+      'points': points,
+      'description': description,
+      'created_by': user.id,
+    });
+  }
+
   /// Admin-only operation. RLS rejects this unless the signed-in user is
   /// registered in public.admin_users.
   static Future<void> recordSale({
