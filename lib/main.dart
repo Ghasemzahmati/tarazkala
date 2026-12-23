@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/arianet_config.dart';
 import 'services/tarazkala_backend.dart';
+import 'pages/admin_panel_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -435,7 +436,7 @@ class _AccountPageState extends State<AccountPage> {
         ])),
         const SizedBox(height: 14),
         if (admin) ...[
-          FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPanelPage())), icon: const Icon(Icons.admin_panel_settings), label: const Text('ورود به پنل مدیریت')),
+          FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EnhancedAdminPanelPage())), icon: const Icon(Icons.admin_panel_settings), label: const Text('ورود به پنل مدیریت')),
           const SizedBox(height: 14),
         ],
         Card(elevation: 0, child: ListTile(leading: const Icon(Icons.stars, color: gold), title: const Text('امتیازهای من'), trailing: Text('$totalPoints', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)))),
