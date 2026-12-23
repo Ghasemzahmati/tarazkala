@@ -23,11 +23,12 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
   List<Map<String,dynamic>> sales = [];
   List<Map<String,dynamic>> requests = [];
   List<Map<String,dynamic>> reviews = [];
+  List<Map<String,dynamic>> rewards = [];
 
   @override
   void initState() {
     super.initState();
-    tabs = TabController(length: 6, vsync: this);
+    tabs = TabController(length: 7, vsync: this);
     refreshAll();
   }
 
@@ -43,6 +44,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         TarazKalaBackend.allSales(),
         TarazKalaBackend.adminPurchaseRequests(),
         TarazKalaBackend.adminReviews(),
+        TarazKalaBackend.adminRewardProducts(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -51,6 +53,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         sales = values[2];
         requests = values[3];
         reviews = values[4];
+        rewards = values[5];
         loading = false;
       });
     } catch (e) {
@@ -67,6 +70,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     final title = TextEditingController(text: (item?['title'] ?? '').toString());
     final subtitle = TextEditingController(text: (item?['subtitle'] ?? '').toString());
     final description = TextEditingController(text: (item?['description'] ?? '').toString());
+    final pointsPerUnit = TextEditingController(text: ((item?['points_per_unit'] as num?)?.toInt() ?? 0).toString());
     final urls = (item?['image_urls'] as List?)?.cast<String>() ?? <String>[];
     final image = TextEditingController(text: urls.isEmpty ? '' : urls.first);
     XFile? selectedImage;
@@ -77,6 +81,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         TextField(controller: title, decoration: const InputDecoration(labelText: 'نام محصول')),
         TextField(controller: subtitle, decoration: const InputDecoration(labelText: 'توضیح کوتاه')),
         TextField(controller: description, maxLines: 4, decoration: const InputDecoration(labelText: 'مشخصات و توضیحات')),
+        TextField(controller: pointsPerUnit, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'امتیاز به ازای خرید هر عدد')),
         TextField(controller: image, decoration: const InputDecoration(labelText: 'آدرس تصویر (اختیاری)')),
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -126,21 +131,23 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         if (selectedImage != null) {
           imageUrl = await TarazKalaBackend.uploadProductImage(File(selectedImage!.path));
         }
+        final pointValue = int.tryParse(pointsPerUnit.text.trim());
+        if (pointValue == null || pointValue < 0) { message('امتیاز هر محصول باید عدد صفر یا بیشتر باشد.'); return; }
         if (item == null) {
-          await TarazKalaBackend.addProduct(title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl);
+          await TarazKalaBackend.addProduct(title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,pointsPerUnit:pointValue);
           if (!active) {
             final latest = await TarazKalaBackend.adminProducts();
             final created = latest.firstWhere((p)=>p['title']==title.text.trim());
-            await TarazKalaBackend.updateProduct(id:(created['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,isActive:false);
+            await TarazKalaBackend.updateProduct(id:(created['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,isActive:false,pointsPerUnit:pointValue);
           }
         } else {
-          await TarazKalaBackend.updateProduct(id:(item['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,isActive:active);
+          await TarazKalaBackend.updateProduct(id:(item['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl,isActive:active,pointsPerUnit:pointValue);
         }
         message('اطلاعات محصول ذخیره شد.');
         await refreshAll();
       } catch(e) { message('خطا در ذخیره محصول: $e'); }
     }
-    title.dispose(); subtitle.dispose(); description.dispose(); image.dispose();
+    title.dispose(); subtitle.dispose(); description.dispose(); pointsPerUnit.dispose(); image.dispose();
   }
 
   Future<void> deleteProduct(Map<String,dynamic> item) async {
@@ -153,27 +160,42 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
   }
 
   Future<void> saleDialog(Map<String,dynamic> customer) async {
-    final product=TextEditingController(); final quantity=TextEditingController(text:'1');
+    if (products.isEmpty) { message('ابتدا محصول را در بخش محصولات ثبت کنید.'); return; }
+    int? productId = (products.first['id'] as num).toInt();
+    final quantity=TextEditingController(text:'1');
     final price=TextEditingController(); final note=TextEditingController();
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,sd)=>AlertDialog(
       title:Text('ثبت خرید برای ${customer['full_name'] ?? 'مشتری'}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:product,decoration:const InputDecoration(labelText:'نام محصول')),
+        DropdownButtonFormField<int>(
+          value: productId,
+          isExpanded: true,
+          items: products.map((p)=>DropdownMenuItem<int>(
+            value:(p['id'] as num).toInt(),
+            child:Text((p['title']??'').toString(),overflow:TextOverflow.ellipsis),
+          )).toList(),
+          onChanged:(v)=>sd(()=>productId=v),
+          decoration:const InputDecoration(labelText:'محصول'),
+        ),
         TextField(controller:quantity,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد')),
         TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت واحد (تومان)')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)')),
+        if(productId!=null) Text('امتیاز هر عدد: ${products.firstWhere((p)=>(p['id'] as num).toInt()==productId)['points_per_unit'] ?? 0}',style:const TextStyle(fontSize:12)),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت خرید'))],
-    ));
+    )));
     if(ok==true) {
       final q=int.tryParse(quantity.text.trim()); final p=int.tryParse(price.text.trim());
-      if(product.text.trim().isEmpty || q==null || q<1 || p==null || p<0) { message('اطلاعات خرید معتبر نیست.'); }
+      if(productId==null || q==null || q<1 || p==null || p<0) { message('اطلاعات خرید معتبر نیست.'); }
       else { try {
-        await TarazKalaBackend.recordSale(customerId:customer['user_id'].toString(),productTitle:product.text.trim(),quantity:q,unitPrice:p,note:note.text.trim());
-        message('خرید ثبت شد.'); await refreshAll();
+        final selected=products.firstWhere((x)=>(x['id'] as num).toInt()==productId);
+        await TarazKalaBackend.recordSale(customerId:customer['user_id'].toString(),productId:productId,productTitle:selected['title'].toString(),quantity:q,unitPrice:p,note:note.text.trim());
+        final each=(selected['points_per_unit'] as num?)?.toInt()??0;
+        message(each>0?'خرید ثبت شد و ${q*each} امتیاز به مشتری تعلق گرفت.':'خرید ثبت شد؛ برای این محصول امتیازی تعریف نشده است.');
+        await refreshAll();
       } catch(e) { message('خطا در ثبت خرید: $e'); } }
     }
-    product.dispose(); quantity.dispose(); price.dispose(); note.dispose();
+    quantity.dispose(); price.dispose(); note.dispose();
   }
 
   Future<void> pointsDialog(Map<String,dynamic> customer) async {
@@ -204,12 +226,12 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     return Scaffold(
       appBar:AppBar(title:const Text('مدیریت ترازکالا'),actions:[IconButton(onPressed:refreshAll,icon:const Icon(Icons.refresh))],
         bottom:TabBar(controller:tabs,isScrollable:true,tabs:const[
-          Tab(text:'محصولات'),Tab(text:'مشتریان'),Tab(text:'خریدها'),Tab(text:'امتیازها'),Tab(text:'درخواست خرید'),Tab(text:'نظرات'),
+          Tab(text:'محصولات'),Tab(text:'مشتریان'),Tab(text:'خریدها'),Tab(text:'امتیازها'),Tab(text:'درخواست خرید'),Tab(text:'نظرات'),Tab(text:'پاداش‌ها'),
         ])),
       body:loading ? const Center(child:CircularProgressIndicator()) : error!=null
         ? Center(child:Padding(padding:const EdgeInsets.all(20),child:Text('خطا در دریافت اطلاعات: $error')))
         : TabBarView(controller:tabs,children:[
-          _productsTab(),_customersTab(),_salesTab(),_pointsTab(),_requestsTab(),_reviewsTab(),
+          _productsTab(),_customersTab(),_salesTab(),_pointsTab(),_requestsTab(),_reviewsTab(),_rewardsTab(),
         ]),
     );
   }
@@ -283,6 +305,52 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
       subtitle:Text((r['body']??'').toString()),
       isThreeLine:true,
       trailing:PopupMenuButton<String>(onSelected:(v) async {try{await TarazKalaBackend.reviewModerate(id:(r['id'] as num).toInt(),status:v);message(v=='approved'?'نظر منتشر شد.':'نظر رد شد.');await refreshAll();}catch(e){message('خطا: $e');}},itemBuilder:(_)=>const[PopupMenuItem(value:'approved',child:Text('تأیید و انتشار')),PopupMenuItem(value:'rejected',child:Text('رد نظر'))]),
+    ))),
+  ]);
+
+  Future<void> rewardDialog([Map<String,dynamic>? item]) async {
+    final title=TextEditingController(text:(item?['title']??'').toString());
+    final description=TextEditingController(text:(item?['description']??'').toString());
+    final requiredPoints=TextEditingController(text:((item?['required_points'] as num?)?.toInt()??0).toString());
+    bool active=item?['is_active']!=false;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,sd)=>AlertDialog(
+      title:Text(item==null?'تعریف پاداش جدید':'ویرایش پاداش'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:title,decoration:const InputDecoration(labelText:'عنوان پاداش')),
+        TextField(controller:description,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات پاداش')),
+        TextField(controller:requiredPoints,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'امتیاز موردنیاز')),
+        SwitchListTile(value:active,onChanged:(v)=>sd(()=>active=v),title:const Text('فعال و قابل نمایش برای مشتری'),contentPadding:EdgeInsets.zero),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ذخیره'))],
+    )));
+    if(ok==true){
+      final pts=int.tryParse(requiredPoints.text.trim());
+      if(title.text.trim().isEmpty||pts==null||pts<0){message('عنوان و امتیاز معتبر وارد کنید.');}
+      else{try{await TarazKalaBackend.saveRewardProduct(id:(item?['id'] as num?)?.toInt(),title:title.text.trim(),description:description.text.trim(),requiredPoints:pts,isActive:active);message('پاداش ذخیره شد.');await refreshAll();}catch(e){message('خطا در ذخیره پاداش: $e');}}
+    }
+    title.dispose();description.dispose();requiredPoints.dispose();
+  }
+
+  Future<void> deleteReward(Map<String,dynamic> item) async {
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('حذف پاداش'),
+      content:Text('پاداش «${item['title']}» حذف شود؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
+    ));
+    if(ok==true){try{await TarazKalaBackend.deleteRewardProduct((item['id'] as num).toInt());message('پاداش حذف شد.');await refreshAll();}catch(e){message('خطا: $e');}}
+  }
+
+  Widget _rewardsTab()=>ListView(padding:const EdgeInsets.all(14),children:[
+    const Text('برای هر پاداش، حداقل امتیاز لازم را تعیین کنید. مشتریان پاداش‌های فعال و میزان امتیاز موردنیاز را می‌بینند.',style:TextStyle(color:_muted,height:1.6)),
+    const SizedBox(height:10),
+    FilledButton.icon(onPressed:()=>rewardDialog(),icon:const Icon(Icons.card_giftcard),label:const Text('تعریف پاداش جدید')),
+    const SizedBox(height:8),
+    if(rewards.isEmpty)const Text('هنوز پاداشی تعریف نشده است.'),
+    ...rewards.map((r)=>Card(elevation:0,child:ListTile(
+      leading:const Icon(Icons.card_giftcard,color:_gold),
+      title:Text((r['title']??'').toString()),
+      subtitle:Text('${r['required_points']} امتیاز موردنیاز | ${r['is_active']==true?'فعال':'غیرفعال'}'),
+      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')rewardDialog(r);if(v=='delete')deleteReward(r);},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),
     ))),
   ]);
 
