@@ -1,0 +1,261 @@
+import 'package:flutter/material.dart';
+import '../services/tarazkala_backend.dart';
+
+const _navy = Color(0xFF142B4A);
+const _gold = Color(0xFFC9A34A);
+const _muted = Color(0xFF718096);
+
+class EnhancedAdminPanelPage extends StatefulWidget {
+  const EnhancedAdminPanelPage({super.key});
+  @override
+  State<EnhancedAdminPanelPage> createState() => _EnhancedAdminPanelPageState();
+}
+
+class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with SingleTickerProviderStateMixin {
+  late final TabController tabs;
+  bool loading = true;
+  String? error;
+  String search = '';
+  List<Map<String,dynamic>> customers = [];
+  List<Map<String,dynamic>> products = [];
+  List<Map<String,dynamic>> sales = [];
+
+  @override
+  void initState() {
+    super.initState();
+    tabs = TabController(length: 4, vsync: this);
+    refreshAll();
+  }
+
+  @override
+  void dispose() { tabs.dispose(); super.dispose(); }
+
+  Future<void> refreshAll() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final values = await Future.wait([
+        TarazKalaBackend.customers(),
+        TarazKalaBackend.adminProducts(),
+        TarazKalaBackend.allSales(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        customers = values[0] as List<Map<String,dynamic>>;
+        products = values[1] as List<Map<String,dynamic>>;
+        sales = values[2] as List<Map<String,dynamic>>;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  void message(String value) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Future<void> productDialog([Map<String,dynamic>? item]) async {
+    final title = TextEditingController(text: (item?['title'] ?? '').toString());
+    final subtitle = TextEditingController(text: (item?['subtitle'] ?? '').toString());
+    final description = TextEditingController(text: (item?['description'] ?? '').toString());
+    final urls = (item?['image_urls'] as List?)?.cast<String>() ?? <String>[];
+    final image = TextEditingController(text: urls.isEmpty ? '' : urls.first);
+    bool active = item?['is_active'] != false;
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setDialog) => AlertDialog(
+      title: Text(item == null ? 'افزودن محصول' : 'ویرایش محصول'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'نام محصول')),
+        TextField(controller: subtitle, decoration: const InputDecoration(labelText: 'توضیح کوتاه')),
+        TextField(controller: description, maxLines: 4, decoration: const InputDecoration(labelText: 'مشخصات و توضیحات')),
+        TextField(controller: image, decoration: const InputDecoration(labelText: 'لینک تصویر')),
+        SwitchListTile(value: active, onChanged: (v)=>setDialog(()=>active=v), title: const Text('نمایش محصول برای مشتریان'), contentPadding: EdgeInsets.zero),
+      ])),
+      actions: [
+        TextButton(onPressed: ()=>Navigator.pop(ctx,false), child: const Text('انصراف')),
+        FilledButton(onPressed: ()=>Navigator.pop(ctx,true), child: const Text('ذخیره')),
+      ],
+    )));
+    if (saved == true && title.text.trim().isNotEmpty) {
+      try {
+        if (item == null) {
+          await TarazKalaBackend.addProduct(title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:image.text.trim());
+          if (!active) {
+            final latest = await TarazKalaBackend.adminProducts();
+            final created = latest.firstWhere((p)=>p['title']==title.text.trim());
+            await TarazKalaBackend.updateProduct(id:(created['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:image.text.trim(),isActive:false);
+          }
+        } else {
+          await TarazKalaBackend.updateProduct(id:(item['id'] as num).toInt(),title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:image.text.trim(),isActive:active);
+        }
+        message('اطلاعات محصول ذخیره شد.');
+        await refreshAll();
+      } catch(e) { message('خطا در ذخیره محصول: $e'); }
+    }
+    title.dispose(); subtitle.dispose(); description.dispose(); image.dispose();
+  }
+
+  Future<void> deleteProduct(Map<String,dynamic> item) async {
+    final ok = await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title: const Text('حذف محصول'),
+      content: Text('محصول «${item['title']}» حذف شود؟ اگر سابقه خرید داشته باشد، نام آن در سوابق خرید حفظ می‌شود.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))],
+    ));
+    if(ok==true) { try { await TarazKalaBackend.deleteProduct((item['id'] as num).toInt()); message('محصول حذف شد.'); await refreshAll(); } catch(e) { message('خطا: $e'); } }
+  }
+
+  Future<void> saleDialog(Map<String,dynamic> customer) async {
+    final product=TextEditingController(); final quantity=TextEditingController(text:'1');
+    final price=TextEditingController(); final note=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('ثبت خرید برای ${customer['full_name'] ?? 'مشتری'}'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:product,decoration:const InputDecoration(labelText:'نام محصول')),
+        TextField(controller:quantity,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد')),
+        TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'قیمت واحد (تومان)')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت خرید'))],
+    ));
+    if(ok==true) {
+      final q=int.tryParse(quantity.text.trim()); final p=int.tryParse(price.text.trim());
+      if(product.text.trim().isEmpty || q==null || q<1 || p==null || p<0) { message('اطلاعات خرید معتبر نیست.'); }
+      else { try {
+        await TarazKalaBackend.recordSale(customerId:customer['user_id'].toString(),productTitle:product.text.trim(),quantity:q,unitPrice:p,note:note.text.trim());
+        message('خرید ثبت شد.'); await refreshAll();
+      } catch(e) { message('خطا در ثبت خرید: $e'); } }
+    }
+    product.dispose(); quantity.dispose(); price.dispose(); note.dispose();
+  }
+
+  Future<void> pointsDialog(Map<String,dynamic> customer) async {
+    final amount=TextEditingController(); final description=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('ثبت امتیاز برای ${customer['full_name'] ?? 'مشتری'}'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مقدار امتیاز (منفی یا مثبت)')),
+        TextField(controller:description,maxLines:2,decoration:const InputDecoration(labelText:'علت ثبت امتیاز')),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت'))],
+    ));
+    if(ok==true) {
+      final value=int.tryParse(amount.text.trim());
+      if(value==null || value==0 || description.text.trim().isEmpty) message('مقدار و علت امتیاز را کامل وارد کنید.');
+      else { try { await TarazKalaBackend.addPoints(customerId:customer['user_id'].toString(),points:value,description:description.text.trim()); message('امتیاز ثبت شد.'); }
+      catch(e) { message('خطا در ثبت امتیاز: $e'); } }
+    }
+    amount.dispose(); description.dispose();
+  }
+
+  Future<void> customerDetails(Map<String,dynamic> customer) async {
+    showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>CustomerAdminDetails(customer:customer));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar:AppBar(title:const Text('مدیریت ترازکالا'),actions:[IconButton(onPressed:refreshAll,icon:const Icon(Icons.refresh))],
+        bottom:TabBar(controller:tabs,isScrollable:true,tabs:const[
+          Tab(text:'محصولات'),Tab(text:'مشتریان'),Tab(text:'خریدها'),Tab(text:'امتیازها'),
+        ])),
+      body:loading ? const Center(child:CircularProgressIndicator()) : error!=null
+        ? Center(child:Padding(padding:const EdgeInsets.all(20),child:Text('خطا در دریافت اطلاعات: $error')))
+        : TabBarView(controller:tabs,children:[
+          _productsTab(),_customersTab(),_salesTab(),_pointsTab(),
+        ]),
+    );
+  }
+
+  Widget _productsTab()=>ListView(padding:const EdgeInsets.all(14),children:[
+    FilledButton.icon(onPressed:()=>productDialog(),icon:const Icon(Icons.add),label:const Text('افزودن محصول جدید')),
+    const SizedBox(height:10),
+    if(products.isEmpty) const Center(child:Padding(padding:EdgeInsets.all(20),child:Text('محصولی ثبت نشده است.'))),
+    ...products.map((p)=>Card(elevation:0,child:ListTile(
+      leading:const CircleAvatar(backgroundColor:Color(0xFFF0F3F8),child:Icon(Icons.inventory_2_outlined,color:_navy)),
+      title:Text((p['title']??'').toString()),
+      subtitle:Text(p['is_active']==true?'فعال و قابل نمایش':'غیرفعال'),
+      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit') productDialog(p); if(v=='delete') deleteProduct(p);},itemBuilder:(_)=>const[
+        PopupMenuItem(value:'edit',child:Text('ویرایش / فعال‌سازی')),
+        PopupMenuItem(value:'delete',child:Text('حذف')),
+      ]),
+    ))),
+  ]);
+
+  Widget _customersTab(){
+    final filtered=customers.where((c){
+      final q=search.trim().toLowerCase();
+      return q.isEmpty || (c['full_name']??'').toString().toLowerCase().contains(q) || (c['phone']??'').toString().contains(q);
+    }).toList();
+    return Column(children:[
+      Padding(padding:const EdgeInsets.all(12),child:TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'جست‌وجوی نام یا موبایل مشتری',border:OutlineInputBorder()))),
+      Expanded(child:ListView.builder(itemCount:filtered.length,itemBuilder:(ctx,i){
+        final c=filtered[i];
+        return Card(elevation:0,margin:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:ListTile(
+          leading:const CircleAvatar(child:Icon(Icons.person_outline)),
+          title:Text((c['full_name']??'بدون نام').toString()),
+          subtitle:Text((c['phone']??'شماره ثبت نشده').toString()),
+          onTap:()=>customerDetails(c),
+          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='sale')saleDialog(c);if(v=='points')pointsDialog(c);if(v=='details')customerDetails(c);},itemBuilder:(_)=>const[
+            PopupMenuItem(value:'details',child:Text('جزئیات مشتری')),
+            PopupMenuItem(value:'sale',child:Text('ثبت خرید تلفنی')),
+            PopupMenuItem(value:'points',child:Text('ثبت امتیاز')),
+          ]),
+        ));
+      })),
+    ]);
+  }
+
+  Widget _salesTab()=>ListView(padding:const EdgeInsets.all(12),children:[
+    Text('تعداد خریدهای ثبت‌شده: ${sales.length}',style:const TextStyle(fontWeight:FontWeight.bold)),
+    const SizedBox(height:8),
+    if(sales.isEmpty) const Text('هنوز خریدی ثبت نشده است.'),
+    ...sales.map((s)=>Card(elevation:0,child:ListTile(
+      leading:const Icon(Icons.receipt_long,color:_navy),
+      title:Text((s['product_title']??'خرید').toString()),
+      subtitle:Text('تعداد: ${s['quantity']}  |  مشتری: ${s['customer_id']}'),
+      trailing:Text('${((s['unit_price'] as num?)??0).toInt()*((s['quantity'] as num?)??0).toInt()} تومان',style:const TextStyle(fontSize:11)),
+    ))),
+  ]);
+
+  Widget _pointsTab()=>ListView(padding:const EdgeInsets.all(14),children:[
+    const Icon(Icons.stars,size:42,color:_gold),
+    const Text('امتیازها به‌صورت دستی ثبت می‌شوند؛ هیچ پاداش خودکاری در این نسخه محاسبه نمی‌شود.',textAlign:TextAlign.center,style:TextStyle(height:1.8,color:_muted)),
+    const SizedBox(height:12),
+    const Text('برای افزودن یا کسر امتیاز، مشتری را در بخش «مشتریان» انتخاب کنید و گزینه ثبت امتیاز را بزنید.'),
+    const SizedBox(height:12),
+    OutlinedButton.icon(onPressed:()=>tabs.animateTo(1),icon:const Icon(Icons.people_outline),label:const Text('رفتن به فهرست مشتریان')),
+  ]);
+}
+
+class CustomerAdminDetails extends StatefulWidget {
+  final Map<String,dynamic> customer;
+  const CustomerAdminDetails({super.key,required this.customer});
+  @override
+  State<CustomerAdminDetails> createState()=>_CustomerAdminDetailsState();
+}
+class _CustomerAdminDetailsState extends State<CustomerAdminDetails>{
+  bool loading=true; List<Map<String,dynamic>> sales=[]; List<Map<String,dynamic>> points=[]; String? error;
+  @override void initState(){super.initState();load();}
+  Future<void> load() async{
+    try{
+      final id=widget.customer['user_id'].toString();
+      final all=await TarazKalaBackend.allSales();
+      final pts=await TarazKalaBackend.customerPoints(id);
+      if(!mounted)return;
+      setState(()=>{sales=all.where((s)=>s['customer_id']==id).toList(),points=pts,loading=false});
+    }catch(e){if(mounted)setState(()=>{error=e.toString(),loading=false});}
+  }
+  @override Widget build(BuildContext context)=>SafeArea(child:Padding(
+    padding:EdgeInsets.only(left:18,right:18,top:20,bottom:MediaQuery.of(context).viewInsets.bottom+20),
+    child:loading?const SizedBox(height:180,child:Center(child:CircularProgressIndicator())):error!=null?Text('خطا: $error'):ListView(shrinkWrap:true,children:[
+      Text((widget.customer['full_name']??'مشتری').toString(),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+      Text((widget.customer['phone']??'').toString(),style:const TextStyle(color:_muted)),
+      const SizedBox(height:14),
+      Text('سوابق خرید: ${sales.length}',style:const TextStyle(fontWeight:FontWeight.bold)),
+      ...sales.map((s)=>ListTile(dense:true,leading:const Icon(Icons.shopping_bag_outlined),title:Text((s['product_title']??'').toString()),subtitle:Text('تعداد: ${s['quantity']}'))),
+      const Divider(),
+      const Text('گردش امتیازات',style:TextStyle(fontWeight:FontWeight.bold)),
+      ...points.map((p)=>ListTile(dense:true,leading:const Icon(Icons.stars,color:_gold),title:Text((p['description']??'').toString()),trailing:Text('${p['points']}'))),
+    ]),
+  ));
+}
