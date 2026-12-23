@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Typed access to the TarazKala backend.
@@ -127,20 +128,55 @@ class TarazKalaBackend {
 
 
   static Future<String> uploadProductImage(File file) async {
-    final extension = file.path.split('.').last.toLowerCase();
-    final contentType = switch (extension) {
+    if (!await file.exists()) {
+      throw const FileSystemException('فایل تصویر انتخاب‌شده در دسترس نیست.');
+    }
+    final extension = file.path.contains('.')
+        ? file.path.split('.').last.toLowerCase()
+        : 'jpg';
+    final safeExtension = const ['jpg', 'jpeg', 'png', 'webp'].contains(extension)
+        ? extension
+        : 'jpg';
+    final contentType = switch (safeExtension) {
       'png' => 'image/png',
       'webp' => 'image/webp',
-      'gif' => 'image/gif',
       _ => 'image/jpeg',
     };
-    final path = 'products/${DateTime.now().microsecondsSinceEpoch}.$extension';
-    await client.storage.from('product-images').upload(
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
+      throw const FileSystemException('فایل تصویر خالی است یا خوانده نمی‌شود.');
+    }
+    final path = 'products/${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+    await client.storage.from('product-images').uploadBinary(
       path,
-      file,
-      fileOptions: FileOptions(contentType: contentType, upsert: false),
+      bytes,
+      fileOptions: FileOptions(
+        contentType: contentType,
+        cacheControl: '3600',
+        upsert: false,
+      ),
     );
     return client.storage.from('product-images').getPublicUrl(path);
+  }
+
+  /// Loads images from the Storage API instead of relying only on the public
+  /// HTTP URL. This also supports images uploaded by earlier app versions.
+  static Future<Uint8List> downloadProductImage(String imageUrl) async {
+    final uri = Uri.tryParse(imageUrl.trim());
+    if (uri == null) {
+      throw const FormatException('آدرس تصویر معتبر نیست.');
+    }
+    final segments = uri.pathSegments;
+    final bucketIndex = segments.indexOf('product-images');
+    if (bucketIndex < 0 || bucketIndex == segments.length - 1) {
+      throw const FormatException('مسیر فایل در فضای ذخیره‌سازی پیدا نشد.');
+    }
+    final objectPath = segments.skip(bucketIndex + 1).join('/');
+    final bytes = await client.storage.from('product-images').download(objectPath);
+    if (bytes.isEmpty) {
+      throw const FileSystemException('فایل تصویر در فضای ابری خالی است.');
+    }
+    return bytes;
   }
 
   static Future<List<Map<String, dynamic>>> adminProducts() async {
