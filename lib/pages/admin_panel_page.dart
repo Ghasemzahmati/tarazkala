@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../services/tarazkala_backend.dart';
 
 const _navy = Color(0xFF142B4A);
@@ -61,6 +63,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     final description = TextEditingController(text: (item?['description'] ?? '').toString());
     final urls = (item?['image_urls'] as List?)?.cast<String>() ?? <String>[];
     final image = TextEditingController(text: urls.isEmpty ? '' : urls.first);
+    XFile? selectedImage;
     bool active = item?['is_active'] != false;
     final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setDialog) => AlertDialog(
       title: Text(item == null ? 'افزودن محصول' : 'ویرایش محصول'),
@@ -68,7 +71,42 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         TextField(controller: title, decoration: const InputDecoration(labelText: 'نام محصول')),
         TextField(controller: subtitle, decoration: const InputDecoration(labelText: 'توضیح کوتاه')),
         TextField(controller: description, maxLines: 4, decoration: const InputDecoration(labelText: 'مشخصات و توضیحات')),
-        TextField(controller: image, decoration: const InputDecoration(labelText: 'لینک تصویر')),
+        TextField(controller: image, decoration: const InputDecoration(labelText: 'آدرس تصویر (اختیاری)')),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final picked = await ImagePicker().pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 85,
+              maxWidth: 1800,
+            );
+            if (picked != null) {
+              setDialog(() {
+                selectedImage = picked;
+                image.clear();
+              });
+            }
+          },
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('انتخاب تصویر از گالری'),
+        ),
+        if (selectedImage != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.file(
+              File(selectedImage!.path),
+              height: 130,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => setDialog(() => selectedImage = null),
+            icon: const Icon(Icons.close),
+            label: const Text('حذف تصویر انتخاب‌شده'),
+          ),
+        ],
         SwitchListTile(value: active, onChanged: (v)=>setDialog(()=>active=v), title: const Text('نمایش محصول برای مشتریان'), contentPadding: EdgeInsets.zero),
       ])),
       actions: [
@@ -78,8 +116,12 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     )));
     if (saved == true && title.text.trim().isNotEmpty) {
       try {
+        var imageUrl = image.text.trim();
+        if (selectedImage != null) {
+          imageUrl = await TarazKalaBackend.uploadProductImage(File(selectedImage!.path));
+        }
         if (item == null) {
-          await TarazKalaBackend.addProduct(title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:image.text.trim());
+          await TarazKalaBackend.addProduct(title:title.text.trim(),subtitle:subtitle.text.trim(),description:description.text.trim(),imageUrl:imageUrl);
           if (!active) {
             final latest = await TarazKalaBackend.adminProducts();
             final created = latest.firstWhere((p)=>p['title']==title.text.trim());
