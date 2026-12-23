@@ -37,11 +37,13 @@ class TarazKalaBackend {
   }
 
   static Future<AuthResponse> signIn({
-    required String phone,
+    required String identifier,
     required String password,
   }) async {
+    final value = identifier.trim();
     final response = await client.auth.signInWithPassword(
-      phone: phone.trim(),
+      email: value.contains('@') ? value : null,
+      phone: value.contains('@') ? null : value,
       password: password,
     );
     await _ensureMyProfile();
