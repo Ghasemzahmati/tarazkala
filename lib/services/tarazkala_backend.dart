@@ -99,6 +99,29 @@ class TarazKalaBackend {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  static Future<List<Map<String, dynamic>>> customers() async {
+    final rows = await client
+        .from('profiles')
+        .select('user_id,full_name,phone,created_at')
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<void> addProduct({
+    required String title,
+    String subtitle = '',
+    String description = '',
+    String imageUrl = '',
+  }) async {
+    await client.from('products').insert({
+      'title': title,
+      'subtitle': subtitle,
+      'description': description,
+      'image_urls': imageUrl.trim().isEmpty ? <String>[] : <String>[imageUrl.trim()],
+      'is_active': true,
+    });
+  }
+
   /// Admin-only operation. RLS rejects this unless the signed-in user is
   /// registered in public.admin_users.
   static Future<void> recordSale({
