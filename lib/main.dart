@@ -598,9 +598,3 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFEBD9A8))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.info_outline, color: gold), const SizedBox(width: 9), Expanded(child: Text(text, style: const TextStyle(height: 1.8, fontSize: 12, color: ink)))]));
 }
-class _AccountItem extends StatelessWidget {
-  final IconData icon; final String title; final String? subtitle; final VoidCallback? onTap;
-  const _AccountItem({required this.icon, required this.title, this.subtitle, this.onTap});
-  @override
-  Widget build(BuildContext context) => Card(elevation: 0, color: Colors.white, child: ListTile(onTap: onTap, leading: Icon(icon, color: navy), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(fontSize: 11)), trailing: const Icon(Icons.chevron_left)));
-}
