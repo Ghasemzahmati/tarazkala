@@ -35,7 +35,8 @@ begin
       if new.approval_status is distinct from old.approval_status then
         raise exception 'Only an administrator can change customer approval status.';
       end if;
-      if new.referred_by is distinct from old.referred_by then
+      if new.referred_by is distinct from old.referred_by
+         and current_setting('app.tarazkala_referral_attach', true) is distinct from 'on' then
         raise exception 'Referral attribution can only be set through the referral function.';
       end if;
     end if;
@@ -89,6 +90,8 @@ begin
   if v_owner = v_user then
     raise exception 'Self referral is not allowed.';
   end if;
+
+  perform set_config('app.tarazkala_referral_attach', 'on', true);
 
   update public.profiles
      set referred_by = v_owner,
