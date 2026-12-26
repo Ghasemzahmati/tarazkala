@@ -64,9 +64,45 @@ class _CustomerFeaturesPageState extends State<CustomerFeaturesPage> with Single
   body:TabBarView(controller:tabs,children:[
    ListView(padding:const EdgeInsets.all(14),children:[Text('امتیاز فعلی: $points',style:const TextStyle(fontWeight:FontWeight.bold)),Text('اعتبار فعلی: $credit تومان',style:const TextStyle(fontWeight:FontWeight.bold)),const Divider(),const Text('گردش امتیازات'),...pointRows.map((x)=>ListTile(title:Text((x['description']??'').toString()),trailing:Text('${x['points']}'))),const Divider(),const Text('گردش اعتبار'),...creditRows.map((x)=>ListTile(title:Text((x['description']??'').toString()),trailing:Text('${x['amount']} تومان')))]),
    ListView(padding:const EdgeInsets.all(20),children:[const Text('کد اختصاصی معرفی شما',textAlign:TextAlign.center),const SizedBox(height:14),SelectableText(referral.isEmpty?'کد هنوز ایجاد نشده':referral,textAlign:TextAlign.center,style:const TextStyle(fontSize:28,fontWeight:FontWeight.bold)),FilledButton.icon(onPressed:referral.isEmpty?null:()=>Clipboard.setData(ClipboardData(text:referral)).then((_)=>msg('کپی شد')),icon:const Icon(Icons.copy),label:const Text('کپی کد')),const Text('امتیازدهی معرفی تا تصویب قوانین اقتصادی غیرفعال است.',textAlign:TextAlign.center)]),
-   ListView(children:[if(rewards.isEmpty)const ListTile(title:Text('مدیریت هنوز محصول پاداشی تعریف نکرده است.')),...rewards.map((x){final rp=(x['required_points'] as num?)?.toInt()??0;final rc=(x['required_credit'] as num?)?.toInt()??0;final ok=points>=rp&&credit>=rc;return ListTile(leading:Icon(ok?Icons.card_giftcard:Icons.lock_outline),title:Text(x['title'].toString()),subtitle:Text('نیاز: $rp امتیاز و $rc تومان اعتبار'),trailing:Text(ok?'قابل دریافت':'تکمیل نشده'));})]),
+   ListView(padding:const EdgeInsets.all(14),children:[
+    Text('امتیاز قابل استفاده: $points',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
+    const SizedBox(height:8),
+    if(rewards.isEmpty)const ListTile(title:Text('مدیریت هنوز محصول پاداشی تعریف نکرده است.')),
+    ...rewards.map((x){
+      final rp=(x['required_points'] as num?)?.toInt()??0;
+      final ok=points>=rp;
+      final progress=rp<=0?1.0:(points/rp).clamp(0.0,1.0);
+      final remaining=(rp-points).clamp(0,rp);
+      return Card(elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Icon(ok?Icons.card_giftcard:Icons.lock_outline,color:ok?Colors.green:const Color(0xFF718096)),const SizedBox(width:8),Expanded(child:Text(x['title'].toString(),style:const TextStyle(fontWeight:FontWeight.bold))),Text(ok?'آماده دریافت':'در حال تکمیل')]),
+        if((x['description']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:6),child:Text(x['description'].toString())),
+        const SizedBox(height:10),
+        Text('نیاز: '+rp.toString()+' امتیاز'),
+        const SizedBox(height:6),
+        LinearProgressIndicator(value:progress,minHeight:7),
+        const SizedBox(height:5),
+        Text(ok?'امتیاز لازم تکمیل شده است.':'باقی‌مانده: '+remaining.toString()+' امتیاز',style:const TextStyle(fontSize:12)),
+      ])));
+    })
+   ]),
    ListView(padding:const EdgeInsets.all(12),children:[FilledButton.icon(onPressed:request,icon:const Icon(Icons.add_shopping_cart),label:const Text('ثبت درخواست خرید')),if(requests.isEmpty)const ListTile(title:Text('درخواستی ثبت نشده است.')),...requests.map((x)=>ListTile(title:Text(x['product_title'].toString()),subtitle:Text('تعداد: ${x['quantity']} | وضعیت: ${_status(x['status'])}\n${x['admin_note']??''}'))),OutlinedButton.icon(onPressed:review,icon:const Icon(Icons.rate_review),label:const Text('ثبت نظر درباره محصول'))]),
-   ListView(children:[if(sales.isEmpty)const ListTile(title:Text('صورت‌حسابی ثبت نشده است.')),...sales.map((x){final total=((x['quantity'] as num?)?.toInt()??0)*((x['unit_price'] as num?)?.toInt()??0);return ListTile(leading:const Icon(Icons.receipt_long),title:Text(x['product_title'].toString()),subtitle:Text('تعداد: ${x['quantity']}'),trailing:Text('$total تومان'));})])
+   ListView(padding:const EdgeInsets.all(12),children:[
+    if(sales.isEmpty)const ListTile(title:Text('صورت‌حسابی ثبت نشده است.')),
+    ...sales.map((x){
+      final saleId=(x['id'] as num?)?.toInt();
+      final qty=(x['quantity'] as num?)?.toInt()??0;
+      final unit=(x['unit_price'] as num?)?.toInt()??0;
+      final total=qty*unit;
+      final earned=pointRows.where((p)=>(p['sale_id'] as num?)?.toInt()==saleId).fold<int>(0,(sum,p)=>sum+((p['points'] as num?)?.toInt()??0));
+      return Card(elevation:0,child:ListTile(
+        leading:const Icon(Icons.receipt_long),
+        title:Text((x['product_title']??'خرید').toString(),style:const TextStyle(fontWeight:FontWeight.bold)),
+        subtitle:Text('تعداد: '+qty.toString()+' | مبلغ واحد: '+unit.toString()+' تومان\nامتیاز این خرید: '+earned.toString()),
+        isThreeLine:true,
+        trailing:Text(total.toString()+' تومان',style:const TextStyle(fontWeight:FontWeight.bold)),
+      ));
+    })
+   ])
   ]));
  }
  String _status(dynamic s)=>switch(s?.toString()){'pending'=>'در انتظار بررسی','approved'=>'تأیید شده','rejected'=>'رد شده','invoiced'=>'فاکتور ثبت شده',_=>'نامشخص'};
