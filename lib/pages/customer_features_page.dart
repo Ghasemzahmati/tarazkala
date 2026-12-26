@@ -71,7 +71,7 @@ class _CustomerFeaturesPageState extends State<CustomerFeaturesPage> with Single
     ...rewards.map((x){
       final rp=(x['required_points'] as num?)?.toInt()??0;
       final ok=points>=rp;
-      final progress=rp<=0?1.0:(points/rp).clamp(0.0,1.0);
+      final progress=rp<=0?1.0:(points/rp).clamp(0.0,1.0).toDouble();
       final remaining=(rp-points).clamp(0,rp);
       return Card(elevation:0,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Icon(ok?Icons.card_giftcard:Icons.lock_outline,color:ok?Colors.green:const Color(0xFF718096)),const SizedBox(width:8),Expanded(child:Text(x['title'].toString(),style:const TextStyle(fontWeight:FontWeight.bold))),Text(ok?'آماده دریافت':'در حال تکمیل')]),
