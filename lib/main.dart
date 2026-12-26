@@ -518,7 +518,10 @@ class _AuthPageState extends State<AuthPage> {
   final fullName = TextEditingController();
   final phone = TextEditingController();
   final password = TextEditingController();
+  final referralCode = TextEditingController();
+  final otp = TextEditingController();
   bool register = false;
+  bool awaitingOtp = false;
   bool loading = false;
 
   @override
@@ -526,49 +529,74 @@ class _AuthPageState extends State<AuthPage> {
     fullName.dispose();
     phone.dispose();
     password.dispose();
+    referralCode.dispose();
+    otp.dispose();
     super.dispose();
   }
 
   Future<void> submit() async {
-    if (phone.text.trim().isEmpty || password.text.isEmpty ||
-        (register && fullName.text.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لطفاً همه فیلدهای ضروری را تکمیل کنید.')),
-      );
+    if (awaitingOtp && otp.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد تأیید پیامکی را وارد کنید.')));
+      return;
+    }
+    if (!awaitingOtp && (phone.text.trim().isEmpty || password.text.isEmpty ||
+        (register && fullName.text.trim().isEmpty))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لطفاً همه فیلدهای ضروری را تکمیل کنید.')));
       return;
     }
     setState(() => loading = true);
     try {
-      if (register) {
+      if (awaitingOtp) {
+        await TarazKalaBackend.verifyPhoneOtp(
+          phone: phone.text.trim(),
+          token: otp.text.trim(),
+          fullName: fullName.text.trim(),
+          referralCode: referralCode.text.trim(),
+        );
+        await TarazKalaBackend.signOut();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('شماره موبایل تأیید شد. حساب شما پس از تأیید مدیریت فعال می‌شود.'),
+          duration: Duration(seconds: 4),
+        ));
+        Navigator.pop(context);
+      } else if (register) {
         final response = await TarazKalaBackend.signUp(
           phone: phone.text.trim(),
           password: password.text,
           fullName: fullName.text.trim(),
+          referralCode: referralCode.text.trim(),
         );
         if (!mounted) return;
-        final needsConfirmation = response.session == null;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(needsConfirmation
-              ? 'ثبت‌نام انجام شد. در صورت درخواست سامانه، شماره موبایل را تأیید کنید.'
-              : 'حساب شما با موفقیت ساخته شد.'),
-        ));
-        if (response.session != null) Navigator.pop(context);
+        if (response.session == null) {
+          setState(() => awaitingOtp = true);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد تأیید به شماره شما ارسال شد؛ آن را وارد کنید.')));
+        } else {
+          await TarazKalaBackend.signOut();
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ثبت‌نام انجام شد؛ حساب پس از تأیید مدیریت فعال می‌شود.')));
+          Navigator.pop(context);
+        }
       } else {
-        await TarazKalaBackend.signIn(
-          identifier: phone.text.trim(),
-          password: password.text,
-        );
+        await TarazKalaBackend.signIn(identifier: phone.text.trim(), password: password.text);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('با موفقیت وارد شدید.')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('با موفقیت وارد شدید.')));
         Navigator.pop(context);
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطا در ارتباط با حساب کاربری: $error')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطا: $error')));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> resendOtp() async {
+    setState(() => loading = true);
+    try {
+      await TarazKalaBackend.resendPhoneOtp(phone.text.trim());
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد تأیید دوباره ارسال شد.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال مجدد کد ناموفق بود: $error')));
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -576,46 +604,53 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(register ? 'ثبت‌نام' : 'ورود به ترازکالا')),
+    appBar: AppBar(title: Text(awaitingOtp ? 'تأیید شماره موبایل' : register ? 'ثبت‌نام' : 'ورود به ترازکالا')),
     body: ListView(padding: const EdgeInsets.all(22), children: [
       const Center(child: BrandMark(size: 68)),
       const SizedBox(height: 18),
-      Text(register ? 'ساخت حساب کاربری' : 'خوش آمدید',
+      Text(awaitingOtp ? 'کد پیامکی را وارد کنید' : register ? 'ساخت حساب کاربری' : 'خوش آمدید',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: ink)),
       const SizedBox(height: 22),
-      if (register) ...[
-        const Text('نام و نام خانوادگی', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 7),
-        TextField(controller: fullName, decoration: const InputDecoration(hintText: 'نام شما', border: OutlineInputBorder())),
+      if (awaitingOtp) ...[
+        Text('کد تأیید ارسال‌شده به شماره ${phone.text} را وارد کنید.', textAlign: TextAlign.center),
         const SizedBox(height: 14),
-      ],
-      Text(register ? 'شماره موبایل' : 'شماره موبایل یا ایمیل', style: const TextStyle(fontWeight: FontWeight.bold)),
-      const SizedBox(height: 7),
-      TextField(controller: phone, keyboardType: register ? TextInputType.phone : TextInputType.emailAddress,
-          decoration: InputDecoration(hintText: register ? '09xxxxxxxxx' : 'شماره موبایل یا ایمیل حساب', border: const OutlineInputBorder())),
-      const SizedBox(height: 14),
-      const Text('رمز عبور', style: TextStyle(fontWeight: FontWeight.bold)),
-      const SizedBox(height: 7),
-      TextField(controller: password, obscureText: true,
+        TextField(controller: otp, keyboardType: TextInputType.number, maxLength: 6,
+          decoration: const InputDecoration(labelText: 'کد تأیید پیامکی', hintText: 'کد دریافتی', border: OutlineInputBorder())),
+        FilledButton(onPressed: loading ? null : submit, child: loading ? const CircularProgressIndicator() : const Text('تأیید شماره موبایل')),
+        TextButton(onPressed: loading ? null : resendOtp, child: const Text('ارسال مجدد کد')),
+      ] else ...[
+        if (register) ...[
+          const Text('نام و نام خانوادگی', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 7),
+          TextField(controller: fullName, decoration: const InputDecoration(hintText: 'نام شما', border: OutlineInputBorder())),
+          const SizedBox(height: 14),
+        ],
+        const Text('شماره موبایل', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 7),
+        TextField(controller: phone, keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(hintText: '09123456789', border: OutlineInputBorder())),
+        const SizedBox(height: 14),
+        const Text('رمز عبور', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 7),
+        TextField(controller: password, obscureText: true,
           decoration: const InputDecoration(hintText: 'رمز عبور', border: OutlineInputBorder())),
-      const SizedBox(height: 18),
-      FilledButton(
-        onPressed: loading ? null : submit,
-        child: loading
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : Text(register ? 'ثبت‌نام' : 'ورود'),
-      ),
-      TextButton(
-        onPressed: loading ? null : () => setState(() => register = !register),
-        child: Text(register ? 'قبلاً حساب دارید؟ ورود' : 'حساب ندارید؟ ثبت‌نام کنید'),
-      ),
-      const SizedBox(height: 8),
-      const Text(
-        'برای ورود می‌توانید از شماره موبایل یا ایمیلی که هنگام ساخت حساب ثبت کرده‌اید استفاده کنید. ثبت‌نام مشتریان با شماره موبایل انجام می‌شود.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: muted, fontSize: 12, height: 1.8),
-      ),
+        if (register) ...[
+          const SizedBox(height: 14),
+          const Text('کد معرف (اختیاری)', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 7),
+          TextField(controller: referralCode, textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(hintText: 'در صورت داشتن کد معرف وارد کنید', border: OutlineInputBorder())),
+        ],
+        const SizedBox(height: 18),
+        FilledButton(onPressed: loading ? null : submit,
+          child: loading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(register ? 'ثبت‌نام و دریافت کد تأیید' : 'ورود')),
+        TextButton(onPressed: loading ? null : () => setState(() => register = !register),
+          child: Text(register ? 'قبلاً حساب دارید؟ ورود' : 'حساب ندارید؟ ثبت‌نام کنید')),
+        const SizedBox(height: 8),
+        const Text('شماره را با ۰۹ وارد کنید؛ پیش‌شماره کشور به‌صورت خودکار مدیریت می‌شود.',
+          textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.8)),
+      ],
     ]),
   );
 }
