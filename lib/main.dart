@@ -497,20 +497,56 @@ class _ProductPageState extends State<ProductPage> {
   );
 }
 
-class QuotePage extends StatelessWidget {
+class QuotePage extends StatefulWidget {
   final Product product;
   const QuotePage({super.key, required this.product});
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ثبت درخواست استعلام')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      Text(product.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: ink)),
-      const SizedBox(height: 18),
-      const Text('برای ثبت درخواست، ابتدا وارد حساب کاربری شوید یا ثبت‌نام کنید.'),
-      const SizedBox(height: 20),
-      FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthPage())), child: const Text('ادامه و ورود به حساب کاربری')),
-    ]),
-  );
+  State<QuotePage> createState() => _QuotePageState();
+}
+class _QuotePageState extends State<QuotePage> {
+  final quantity=TextEditingController(text:'1');
+  final note=TextEditingController();
+  bool sending=false;
+  @override void dispose(){quantity.dispose();note.dispose();super.dispose();}
+  Future<void> openLogin() async {
+    await Navigator.push(context,MaterialPageRoute(builder:(_)=>const AuthPage()));
+    if(mounted)setState((){});
+  }
+  Future<void> sendRequest() async {
+    if(!TarazKalaBackend.isSignedIn){await openLogin();if(!TarazKalaBackend.isSignedIn||!mounted)return;}
+    final count=int.tryParse(quantity.text.trim());
+    if(count==null||count<1){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعداد معتبر وارد کنید.')));return;}
+    setState(()=>sending=true);
+    try{
+      await TarazKalaBackend.createPurchaseRequest(productId:widget.product.id,title:widget.product.title,quantity:count,note:note.text.trim());
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('درخواست استعلام شما ثبت شد و برای بررسی مدیریت ارسال شد.')));
+      Navigator.pop(context);
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت درخواست ناموفق بود: $e')));}
+    finally{if(mounted)setState(()=>sending=false);}
+  }
+  @override Widget build(BuildContext context){
+    final signedIn=TarazKalaBackend.isSignedIn;
+    return Scaffold(appBar:AppBar(title:const Text('ثبت درخواست استعلام')),body:ListView(padding:const EdgeInsets.all(20),children:[
+      Text(widget.product.title,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:19,color:ink)),
+      const SizedBox(height:12),
+      const _Notice(text:'قیمت عمومی نمایش داده نمی‌شود. پس از بررسی درخواست، مدیریت با شما تماس می‌گیرد.'),
+      const SizedBox(height:18),
+      if(!signedIn)...[
+        const Text('برای ثبت درخواست، ابتدا وارد حساب کاربری شوید.'),
+        const SizedBox(height:12),
+        FilledButton(onPressed:openLogin,child:const Text('ورود به حساب کاربری')),
+      ]else...[
+        const Text('شما وارد حساب کاربری هستید؛ درخواست استعلام را ثبت کنید.'),
+        const SizedBox(height:12),
+        TextField(controller:quantity,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد',border:OutlineInputBorder())),
+        const SizedBox(height:12),
+        TextField(controller:note,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)',border:OutlineInputBorder())),
+        const SizedBox(height:18),
+        FilledButton.icon(onPressed:sending?null:sendRequest,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send),label:Text(sending?'در حال ثبت...':'ثبت درخواست استعلام')),
+      ],
+    ]));
+  }
 }
 
 class AuthPage extends StatefulWidget {
