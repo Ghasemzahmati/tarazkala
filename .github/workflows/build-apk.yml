@@ -46,28 +46,27 @@ jobs:
           EOF
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("android/app/build.gradle")
+          p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          if "signingConfigs {" not in s:
-              signing = """android {
+          if 'create("release")' not in s:
+              signing = """
+              val keystoreProperties = Properties()
+              val keystorePropertiesFile = rootProject.file("key.properties")
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
               signingConfigs {
-                  release {
-                      def keystoreProperties = new Properties()
-                      def keystorePropertiesFile = rootProject.file('key.properties')
-                      keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-                      keyAlias keystoreProperties['keyAlias']
-                      keyPassword keystoreProperties['keyPassword']
-                      storeFile file(keystoreProperties['storeFile'])
-                      storePassword keystoreProperties['storePassword']
+                  create("release") {
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["keyPassword"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["storePassword"] as String
                   }
               }
           """
-              if "android {" not in s:
-                  raise SystemExit("Generated Android Gradle file has no android block")
-              s = s.replace("android {", signing, 1)
-          s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
-          if "signingConfig signingConfigs.release" not in s:
-              raise SystemExit("Could not configure release signing in generated Gradle file")
+              s = s.replace("android {", "android {\\n" + signing, 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                        'signingConfig = signingConfigs.getByName("release")')
+          if 'signingConfig = signingConfigs.getByName("release")' not in s:
+              raise SystemExit("Could not configure release signing in generated Kotlin Gradle file")
           p.write_text(s)
           PY
       - name: Resolve packages
