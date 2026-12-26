@@ -26,6 +26,61 @@ jobs:
           cache: true
       - name: Create Android project scaffolding
         run: flutter create --platforms=android --org ir.tarazkala .
+      - name: Configure permanent Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs {" not in s:
+              s = re.sub(
+                  r"(?m)^android \\{",
+                  """android {
+              signingConfigs {
+                  release {
+                      def keystoreProperties = new Properties()
+                      def keystorePropertiesFile = rootProject.file('key.properties')
+                      keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+          """,
+                  s,
+                  count=1
+              )
+          s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+          if "signingConfig signingConfigs.release" not in s:
+              s = re.sub(
+                  r"(?s)(buildTypes \\{\\s*release \\{)",
+                  r"\\1\\n            signingConfig signingConfigs.release",
+                  s,
+                  count=1
+              )
+          if "signingConfig signingConfigs.release" not in s:
+              raise SystemExit("Could not configure release signing in generated Gradle file")
+          p.write_text(s)
+          PY
       - name: Resolve packages
         run: flutter pub get
       - name: Analyze application source
