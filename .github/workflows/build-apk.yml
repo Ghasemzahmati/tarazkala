@@ -28,21 +28,20 @@ jobs:
         run: flutter create --platforms=android --org ir.tarazkala .
       - name: Configure permanent Android release signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_BUNDLE_BASE64: ${{ secrets.ANDROID_SIGNING_BUNDLE_BASE64 }}
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64"
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          test -n "$ANDROID_SIGNING_BUNDLE_BASE64"
+          mkdir -p /tmp/tarazkala-signing
+          echo "$ANDROID_SIGNING_BUNDLE_BASE64" | base64 --decode > /tmp/tarazkala-signing/bundle.zip
+          unzip -q /tmp/tarazkala-signing/bundle.zip -d /tmp/tarazkala-signing
+          cp /tmp/tarazkala-signing/tarazkala-upload-key.jks android/app/upload-keystore.jks
+          STORE_PASSWORD="$(cat /tmp/tarazkala-signing/store_password.txt)"
+          KEY_PASSWORD="$(cat /tmp/tarazkala-signing/key_password.txt)"
           cat > android/key.properties <<EOF
-          storePassword=$ANDROID_KEYSTORE_PASSWORD
-          keyPassword=$ANDROID_KEY_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=tarazkala-upload
           storeFile=upload-keystore.jks
           EOF
           python3 - <<'PY'
