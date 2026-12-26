@@ -525,8 +525,12 @@ class _AuthPageState extends State<AuthPage> {
   final password = TextEditingController();
   final referralCode = TextEditingController();
   final otp = TextEditingController();
+  final recoveryOtp = TextEditingController();
+  final newPassword = TextEditingController();
   bool register = false;
   bool awaitingOtp = false;
+  bool recovering = false;
+  bool recoveryOtpSent = false;
   bool loading = false;
 
   @override
@@ -536,6 +540,8 @@ class _AuthPageState extends State<AuthPage> {
     password.dispose();
     referralCode.dispose();
     otp.dispose();
+    recoveryOtp.dispose();
+    newPassword.dispose();
     super.dispose();
   }
 
@@ -595,6 +601,53 @@ class _AuthPageState extends State<AuthPage> {
     }
   }
 
+  Future<void> requestRecoveryCode() async {
+    if (phone.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا شماره موبایل خود را وارد کنید.')));
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      await TarazKalaBackend.requestPasswordRecoveryOtp(phone.text.trim());
+      if (!mounted) return;
+      setState(() => recoveryOtpSent = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اگر این شماره در ترازکالا ثبت شده باشد، کد بازیابی ارسال می‌شود.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال کد بازیابی ناموفق بود: $error')));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> finishPasswordRecovery() async {
+    if (recoveryOtp.text.trim().isEmpty || newPassword.text.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد را وارد کنید و رمز جدید حداقل ۶ کاراکتر باشد.')));
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      await TarazKalaBackend.completePasswordRecovery(
+        phone: phone.text.trim(),
+        token: recoveryOtp.text.trim(),
+        newPassword: newPassword.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        recovering = false;
+        recoveryOtpSent = false;
+        register = false;
+        password.clear();
+        recoveryOtp.clear();
+        newPassword.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('رمز عبور با موفقیت تغییر کرد. اکنون با رمز جدید وارد شوید.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('بازیابی رمز انجام نشد: $error')));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   Future<void> resendOtp() async {
     setState(() => loading = true);
     try {
@@ -624,6 +677,23 @@ class _AuthPageState extends State<AuthPage> {
           decoration: const InputDecoration(labelText: 'کد تأیید پیامکی', hintText: 'کد دریافتی', border: OutlineInputBorder())),
         FilledButton(onPressed: loading ? null : submit, child: loading ? const CircularProgressIndicator() : const Text('تأیید شماره موبایل')),
         TextButton(onPressed: loading ? null : resendOtp, child: const Text('ارسال مجدد کد')),
+      ] else if (recovering) ...[
+        const Text('بازیابی رمز عبور با شماره موبایل', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        TextField(controller: phone, keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: '09123456789', border: OutlineInputBorder())),
+        if (recoveryOtpSent) ...[
+          const SizedBox(height: 12),
+          TextField(controller: recoveryOtp, keyboardType: TextInputType.number, maxLength: 6,
+            decoration: const InputDecoration(labelText: 'کد بازیابی پیامکی', border: OutlineInputBorder())),
+          TextField(controller: newPassword, obscureText: true,
+            decoration: const InputDecoration(labelText: 'رمز عبور جدید (حداقل ۶ کاراکتر)', border: OutlineInputBorder())),
+        ],
+        const SizedBox(height: 14),
+        FilledButton(onPressed: loading ? null : recoveryOtpSent ? finishPasswordRecovery : requestRecoveryCode,
+          child: loading ? const CircularProgressIndicator() : Text(recoveryOtpSent ? 'ثبت رمز جدید' : 'ارسال کد بازیابی')),
+        TextButton(onPressed: loading ? null : () => setState(() { recovering = false; recoveryOtpSent = false; }),
+          child: const Text('بازگشت به ورود')),
       ] else ...[
         if (register) ...[
           const Text('نام و نام خانوادگی', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -646,12 +716,18 @@ class _AuthPageState extends State<AuthPage> {
           const SizedBox(height: 7),
           TextField(controller: referralCode, textCapitalization: TextCapitalization.characters,
             decoration: const InputDecoration(hintText: 'در صورت داشتن کد معرف وارد کنید', border: OutlineInputBorder())),
+          const SizedBox(height: 5),
+          const Text('اختیاری است؛ اگر شخصی شما را معرفی کرده، کد او را اینجا وارد کنید.', style: TextStyle(color: muted, fontSize: 11)),
         ],
         const SizedBox(height: 18),
         FilledButton(onPressed: loading ? null : submit,
           child: loading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(register ? 'ثبت‌نام و دریافت کد تأیید' : 'ورود')),
         TextButton(onPressed: loading ? null : () => setState(() => register = !register),
           child: Text(register ? 'قبلاً حساب دارید؟ ورود' : 'حساب ندارید؟ ثبت‌نام کنید')),
+        if (!register) TextButton(
+          onPressed: loading ? null : () => setState(() { recovering = true; recoveryOtpSent = false; }),
+          child: const Text('فراموشی رمز عبور؟'),
+        ),
         const SizedBox(height: 8),
         const Text('شماره را با ۰۹ وارد کنید؛ پیش‌شماره کشور به‌صورت خودکار مدیریت می‌شود.',
           textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.8)),
