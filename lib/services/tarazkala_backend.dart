@@ -122,6 +122,10 @@ class TarazKalaBackend {
     return response;
   }
 
+  static Future<void> enforceApprovalOnCurrentSession() async {
+    if (currentUser != null) await _requireApprovedCustomer();
+  }
+
   static Future<void> _requireApprovedCustomer() async {
     final user = currentUser;
     if (user == null) return;
