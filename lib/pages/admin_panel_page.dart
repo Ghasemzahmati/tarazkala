@@ -262,7 +262,8 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         final c=filtered[i];
         final status=(c['approval_status']??'pending').toString();
         final referredBy=(c['referred_by']??'').toString();
-        final referrer=referredBy.isEmpty?null:customers.where((x)=>x['user_id'].toString()==referredBy).firstOrNull;
+        final referrerMatches=referredBy.isEmpty?<Map<String,dynamic>>[]:customers.where((x)=>x['user_id'].toString()==referredBy).toList();
+        final referrer=referrerMatches.isEmpty?null:referrerMatches.first;
         final referredPurchases=customers.where((x)=>x['referred_by'].toString()==c['user_id'].toString() && sales.any((s)=>s['customer_id'].toString()==x['user_id'].toString())).length;
         final statusLabel=status=='approved'?'تأییدشده':status=='rejected'?'ردشده':'در انتظار تأیید';
         final subtitleParts=<String>[
