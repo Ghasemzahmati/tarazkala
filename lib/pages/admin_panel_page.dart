@@ -198,8 +198,8 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     quantity.dispose(); price.dispose(); note.dispose();
   }
 
-  Future<void> pointsDialog(Map<String,dynamic> customer) async {
-    final amount=TextEditingController(); final description=TextEditingController();
+  Future<void> pointsDialog(Map<String,dynamic> customer, {String initialDescription = ''}) async {
+    final amount=TextEditingController(); final description=TextEditingController(text:initialDescription);
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:Text('ثبت امتیاز برای ${customer['full_name'] ?? 'مشتری'}'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -260,15 +260,43 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
       Padding(padding:const EdgeInsets.all(12),child:TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'جست‌وجوی نام یا موبایل مشتری',border:OutlineInputBorder()))),
       Expanded(child:ListView.builder(itemCount:filtered.length,itemBuilder:(ctx,i){
         final c=filtered[i];
+        final status=(c['approval_status']??'pending').toString();
+        final referredBy=(c['referred_by']??'').toString();
+        final referrer=referredBy.isEmpty?null:customers.where((x)=>x['user_id'].toString()==referredBy).firstOrNull;
+        final referredPurchases=customers.where((x)=>x['referred_by'].toString()==c['user_id'].toString() && sales.any((s)=>s['customer_id'].toString()==x['user_id'].toString())).length;
+        final statusLabel=status=='approved'?'تأییدشده':status=='rejected'?'ردشده':'در انتظار تأیید';
+        final subtitleParts=<String>[
+          (c['phone']??'شماره ثبت نشده').toString(),
+          'وضعیت: $statusLabel',
+          if(referrer!=null) 'معرف: ${referrer['full_name']??referrer['phone']??'مشتری'}',
+          if(referredPurchases>0) 'خرید مشتریان معرفی‌شده: $referredPurchases',
+        ];
         return Card(elevation:0,margin:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:ListTile(
-          leading:const CircleAvatar(child:Icon(Icons.person_outline)),
+          leading:CircleAvatar(backgroundColor:status=='approved'?const Color(0xFFE7F4EC):const Color(0xFFFFF3DC),child:Icon(status=='approved'?Icons.person:Icons.hourglass_top,color:_navy)),
           title:Text((c['full_name']??'بدون نام').toString()),
-          subtitle:Text((c['phone']??'شماره ثبت نشده').toString()),
+          subtitle:Text(subtitleParts.join(' | ')),
+          isThreeLine:subtitleParts.length>2,
           onTap:()=>customerDetails(c),
-          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='sale')saleDialog(c);if(v=='points')pointsDialog(c);if(v=='details')customerDetails(c);},itemBuilder:(_)=>const[
-            PopupMenuItem(value:'details',child:Text('جزئیات مشتری')),
-            PopupMenuItem(value:'sale',child:Text('ثبت خرید تلفنی')),
-            PopupMenuItem(value:'points',child:Text('ثبت امتیاز')),
+          trailing:PopupMenuButton<String>(onSelected:(v) async {
+            if(v=='sale') saleDialog(c);
+            if(v=='points') pointsDialog(c);
+            if(v=='details') customerDetails(c);
+            if(v=='approve'||v=='reject'||v=='pending') {
+              try {
+                await TarazKalaBackend.setCustomerApproval(userId:c['user_id'].toString(),status:v=='approve'?'approved':v=='reject'?'rejected':'pending');
+                message(v=='approve'?'عضویت مشتری تأیید شد.':v=='reject'?'عضویت مشتری رد شد.':'وضعیت مشتری به انتظار تأیید تغییر کرد.');
+                await refreshAll();
+              } catch(e) { message('تغییر وضعیت ناموفق بود: $e'); }
+            }
+            if(v=='referralPoints') pointsDialog(c,initialDescription:'پاداش معرفی مشتریان پس از خرید واقعی');
+          },itemBuilder:(_)=>[
+            const PopupMenuItem(value:'details',child:Text('جزئیات مشتری')),
+            if(status!='approved') const PopupMenuItem(value:'approve',child:Text('تأیید عضویت')),
+            if(status!='rejected') const PopupMenuItem(value:'reject',child:Text('رد عضویت')),
+            if(status!='pending') const PopupMenuItem(value:'pending',child:Text('بازگردانی به انتظار تأیید')),
+            const PopupMenuItem(value:'sale',child:Text('ثبت خرید تلفنی')),
+            const PopupMenuItem(value:'points',child:Text('ثبت امتیاز')),
+            if(referredPurchases>0) const PopupMenuItem(value:'referralPoints',child:Text('ثبت پاداش معرفی پس از خرید')),
           ]),
         ));
       })),
@@ -398,6 +426,9 @@ class _CustomerAdminDetailsState extends State<CustomerAdminDetails>{
     child:loading?const SizedBox(height:180,child:Center(child:CircularProgressIndicator())):error!=null?Text('خطا: $error'):ListView(shrinkWrap:true,children:[
       Text((widget.customer['full_name']??'مشتری').toString(),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
       Text((widget.customer['phone']??'').toString(),style:const TextStyle(color:_muted)),
+      Text('وضعیت عضویت: ${widget.customer['approval_status']=='approved'?'تأییدشده':widget.customer['approval_status']=='rejected'?'ردشده':'در انتظار تأیید'}',style:const TextStyle(color:_muted)),
+      if((widget.customer['referral_code']??'').toString().isNotEmpty) Text('کد معرفی مشتری: ${widget.customer['referral_code']}'),
+      if((widget.customer['referred_by']??'').toString().isNotEmpty) Text('معرف این مشتری: ${widget.customer['referred_by']}'),
       const SizedBox(height:14),
       Text('سوابق خرید: ${sales.length}',style:const TextStyle(fontWeight:FontWeight.bold)),
       ...sales.map((s)=>ListTile(dense:true,leading:const Icon(Icons.shopping_bag_outlined),title:Text((s['product_title']??'').toString()),subtitle:Text('تعداد: ${s['quantity']}'))),
