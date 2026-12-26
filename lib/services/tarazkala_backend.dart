@@ -142,8 +142,6 @@ class TarazKalaBackend {
 
   static Future<void> signOut() => client.auth.signOut();
 
-  static Future<void> signOut() => client.auth.signOut();
-
   static Future<Map<String, dynamic>?> myProfile() async {
     final user = currentUser;
     if (user == null) return null;
