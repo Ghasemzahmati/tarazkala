@@ -341,14 +341,14 @@ class TarazKalaBackend {
         .eq('user_id', user.id).maybeSingle();
     final name = (fullName ?? user.userMetadata?['full_name'] ?? '').toString();
     if (existing == null) {
-      final owner = await _referralOwner(referralCode);
-      if (owner == user.id) throw const FormatException('نمی‌توانید کد معرفی خودتان را وارد کنید.');
       await client.from('profiles').insert({
         'user_id': user.id,
         'full_name': name,
         'phone': user.phone,
-        if (owner != null) 'referred_by': owner,
       });
+      if ((referralCode ?? '').trim().isNotEmpty) {
+        await client.rpc('tarazkala_attach_referral', params: {'p_code': referralCode!.trim()});
+      }
     } else {
       await client.from('profiles').update({
         'full_name': name,
