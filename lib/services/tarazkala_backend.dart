@@ -46,11 +46,12 @@ class TarazKalaBackend {
         await client.rpc('tarazkala_attach_referral', params: {'p_code': referralCode!.trim()});
       }
     } else {
-      await client.from('profiles').update({
-        'full_name': name,
+      final updates = <String, dynamic>{
         'phone': user.phone,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
-      }).eq('user_id', user.id);
+      };
+      if (name.trim().isNotEmpty) updates['full_name'] = name.trim();
+      await client.from('profiles').update(updates).eq('user_id', user.id);
     }
   }
 
@@ -91,6 +92,14 @@ class TarazKalaBackend {
 
   static Future<void> resendPhoneOtp(String phone) async {
     await client.auth.resend(type: OtpType.sms, phone: normalizeIranPhone(phone));
+  }
+
+  /// Starts an OTP verification for an existing unconfirmed phone account.
+  static Future<void> requestExistingPhoneVerification(String phone) async {
+    await client.auth.signInWithOtp(
+      phone: normalizeIranPhone(phone),
+      shouldCreateUser: false,
+    );
   }
 
   /// Sends a phone OTP only for an existing account. The same Arianet SMS OTP
