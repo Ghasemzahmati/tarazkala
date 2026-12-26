@@ -366,11 +366,15 @@ class TarazKalaBackend {
   }) async {
     final normalized = normalizeIranPhone(phone);
     await _referralOwner(referralCode);
-    return client.auth.signUp(
+    final response = await client.auth.signUp(
       phone: normalized,
       password: password,
       data: {'full_name': fullName.trim(), if (referralCode.trim().isNotEmpty) 'referral_code': referralCode.trim()},
     );
+    if (response.session != null) {
+      await _ensureMyProfile(fullName: fullName.trim(), referralCode: referralCode);
+    }
+    return response;
   }
 
   static Future<AuthResponse> verifyPhoneOtp({
