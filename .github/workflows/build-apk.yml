@@ -48,6 +48,7 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
+          s = "import java.util.Properties\\nimport java.io.FileInputStream\\n" + s
           if 'create("release")' not in s:
               signing = """
               val keystoreProperties = Properties()
