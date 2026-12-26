@@ -14,6 +14,11 @@ Future<void> main() async {
     url: ArianetConfig.endpoint,
     anonKey: ArianetConfig.anonKey,
   );
+  try {
+    await TarazKalaBackend.enforceApprovalOnCurrentSession();
+  } catch (_) {
+    // Unapproved restored sessions are signed out by the backend guard.
+  }
   runApp(const TarazKalaApp());
 }
 
