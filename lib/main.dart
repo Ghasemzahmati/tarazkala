@@ -529,6 +529,7 @@ class _AuthPageState extends State<AuthPage> {
   final newPassword = TextEditingController();
   bool register = false;
   bool awaitingOtp = false;
+  bool verifyingExistingPhone = false;
   bool recovering = false;
   bool recoveryOtpSent = false;
   bool loading = false;
@@ -566,11 +567,17 @@ class _AuthPageState extends State<AuthPage> {
         );
         await TarazKalaBackend.signOut();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('شماره موبایل تأیید شد. حساب شما پس از تأیید مدیریت فعال می‌شود.'),
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(verifyingExistingPhone
+              ? 'شماره موبایل حساب قبلی تأیید شد. اکنون با رمز عبور وارد شوید.'
+              : 'شماره موبایل تأیید شد. حساب شما پس از تأیید مدیریت فعال می‌شود.'),
           duration: Duration(seconds: 4),
         ));
-        Navigator.pop(context);
+        if (verifyingExistingPhone) {
+          setState(() { awaitingOtp = false; verifyingExistingPhone = false; otp.clear(); });
+        } else {
+          Navigator.pop(context);
+        }
       } else if (register) {
         final response = await TarazKalaBackend.signUp(
           phone: phone.text.trim(),
@@ -596,6 +603,24 @@ class _AuthPageState extends State<AuthPage> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطا: $error')));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> requestExistingPhoneVerification() async {
+    if (phone.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا شماره موبایل حساب را وارد کنید.')));
+      return;
+    }
+    setState(() => loading = true);
+    try {
+      await TarazKalaBackend.requestExistingPhoneVerification(phone.text.trim());
+      if (!mounted) return;
+      setState(() { awaitingOtp = true; verifyingExistingPhone = true; otp.clear(); });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد تأیید برای شماره ثبت‌شده ارسال شد.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال کد تأیید ناموفق بود: $error')));
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -731,6 +756,10 @@ class _AuthPageState extends State<AuthPage> {
         if (!register) TextButton(
           onPressed: loading ? null : () => setState(() { recovering = true; recoveryOtpSent = false; }),
           child: const Text('فراموشی رمز عبور؟'),
+        ),
+        if (!register) TextButton(
+          onPressed: loading ? null : requestExistingPhoneVerification,
+          child: const Text('تأیید شماره موبایل (برای خطای تأییدنشده)'),
         ),
         const SizedBox(height: 8),
         const Text('شماره را با ۰۹ وارد کنید؛ پیش‌شماره کشور به‌صورت خودکار مدیریت می‌شود.',
