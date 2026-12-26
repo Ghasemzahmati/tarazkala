@@ -692,6 +692,10 @@ class _AuthPageState extends State<AuthPage> {
         const SizedBox(height: 14),
         FilledButton(onPressed: loading ? null : recoveryOtpSent ? finishPasswordRecovery : requestRecoveryCode,
           child: loading ? const CircularProgressIndicator() : Text(recoveryOtpSent ? 'ثبت رمز جدید' : 'ارسال کد بازیابی')),
+        if (recoveryOtpSent) TextButton(
+          onPressed: loading ? null : requestRecoveryCode,
+          child: const Text('ارسال مجدد کد بازیابی'),
+        ),
         TextButton(onPressed: loading ? null : () => setState(() { recovering = false; recoveryOtpSent = false; }),
           child: const Text('بازگشت به ورود')),
       ] else ...[
