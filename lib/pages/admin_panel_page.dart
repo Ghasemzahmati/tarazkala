@@ -165,7 +165,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     final quantity=TextEditingController(text:'1');
     final price=TextEditingController(); final note=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,sd)=>AlertDialog(
-      title:Text('ثبت خرید برای ${customer['full_name'] ?? 'مشتری'}'),
+      title:Text('ثبت صورت‌حساب خرید تلفنی برای ${customer['full_name'] ?? 'مشتری'}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<int>(
           value: productId,
@@ -182,7 +182,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)')),
         if(productId!=null) Text('امتیاز هر عدد: ${products.firstWhere((p)=>(p['id'] as num).toInt()==productId)['points_per_unit'] ?? 0}',style:const TextStyle(fontSize:12)),
       ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت خرید'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت صورت‌حساب'))],
     )));
     if(ok==true) {
       final q=int.tryParse(quantity.text.trim()); final p=int.tryParse(price.text.trim());
@@ -191,7 +191,7 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         final selected=products.firstWhere((x)=>(x['id'] as num).toInt()==productId);
         await TarazKalaBackend.recordSale(customerId:customer['user_id'].toString(),productId:productId,productTitle:selected['title'].toString(),quantity:q,unitPrice:p,note:note.text.trim());
         final each=(selected['points_per_unit'] as num?)?.toInt()??0;
-        message(each>0?'خرید ثبت شد و ${q*each} امتیاز به مشتری تعلق گرفت.':'خرید ثبت شد؛ برای این محصول امتیازی تعریف نشده است.');
+        message(each>0?'صورت‌حساب ثبت شد و ${q*each} امتیاز به مشتری تعلق گرفت.':'صورت‌حساب ثبت شد؛ برای این محصول امتیازی تعریف نشده است.');
         await refreshAll();
       } catch(e) { message('خطا در ثبت خرید: $e'); } }
     }
