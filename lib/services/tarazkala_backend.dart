@@ -154,6 +154,13 @@ class TarazKalaBackend {
     return row;
   }
 
+  static Future<void> setCustomerApproval({required String userId, required String status}) async {
+    if (!const ['approved', 'rejected', 'pending'].contains(status)) {
+      throw ArgumentError('وضعیت تأیید معتبر نیست.');
+    }
+    await client.from('profiles').update({'approval_status': status}).eq('user_id', userId);
+  }
+
   static Future<bool> isCurrentUserAdmin() async {
     final user = currentUser;
     if (user == null) return false;
