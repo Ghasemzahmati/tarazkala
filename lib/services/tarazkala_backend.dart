@@ -241,7 +241,7 @@ class TarazKalaBackend {
   static Future<List<Map<String, dynamic>>> myPointsLedger() async {
     final rows = await client
         .from('points_ledger')
-        .select('id,points,description,created_at')
+        .select('id,sale_id,points,description,created_at')
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
