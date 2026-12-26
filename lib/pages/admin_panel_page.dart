@@ -221,6 +221,37 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
     showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>CustomerAdminDetails(customer:customer));
   }
 
+  Future<void> showReferralSummary(Map<String,dynamic> customer) async {
+    final referred=customers.where((x)=>x['referred_by']?.toString()==customer['user_id'].toString()).toList();
+    final rows=referred.map((person) {
+      final personSales=sales.where((s)=>s['customer_id']?.toString()==person['user_id'].toString()).toList();
+      final amount=personSales.fold<int>(0,(sum,s)=>sum+(((s['unit_price'] as num?)?.toInt()??0)*((s['quantity'] as num?)?.toInt()??0)));
+      return {'person':person,'sales':personSales,'amount':amount};
+    }).toList();
+    final total=rows.fold<int>(0,(sum,r)=>sum+(r['amount'] as int));
+    if(!mounted) return;
+    showModalBottomSheet(context:context,isScrollControlled:true,builder:(ctx)=>FractionallySizedBox(
+      heightFactor:.78,
+      child:SafeArea(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('گزارش معرفی‌های ${customer['full_name']??customer['phone']??'مشتری'}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+        const SizedBox(height:8),
+        Text('تعداد افراد معرفی‌شده: ${rows.length} نفر'),
+        Text('مجموع خرید ثبت‌شده: $total تومان',style:const TextStyle(fontWeight:FontWeight.bold)),
+        const Divider(height:20),
+        Expanded(child:ListView(children:rows.map((r) {
+          final person=r['person'] as Map<String,dynamic>;
+          final amount=r['amount'] as int;
+          final personSales=r['sales'] as List<Map<String,dynamic>>;
+          return Card(elevation:0,child:ListTile(
+            title:Text((person['full_name']??'بدون نام').toString()),
+            subtitle:Text('${person['phone']??''} | تعداد فاکتور: ${personSales.length}'),
+            trailing:Text('$amount تومان',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:12)),
+          ));
+        }).toList())),
+      ]))),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -264,13 +295,17 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
         final referredBy=(c['referred_by']??'').toString();
         final referrerMatches=referredBy.isEmpty?<Map<String,dynamic>>[]:customers.where((x)=>x['user_id'].toString()==referredBy).toList();
         final referrer=referrerMatches.isEmpty?null:referrerMatches.first;
-        final referredPurchases=customers.where((x)=>x['referred_by'].toString()==c['user_id'].toString() && sales.any((s)=>s['customer_id'].toString()==x['user_id'].toString())).length;
+        final referredCustomers=customers.where((x)=>x['referred_by']?.toString()==c['user_id'].toString()).toList();
+        final referredIds=referredCustomers.map((x)=>x['user_id'].toString()).toSet();
+        final referredSales=sales.where((s)=>referredIds.contains(s['customer_id']?.toString())).toList();
+        final referredTotal=referredSales.fold<int>(0,(sum,s)=>sum+(((s['unit_price'] as num?)?.toInt()??0)*((s['quantity'] as num?)?.toInt()??0)));
         final statusLabel=status=='approved'?'تأییدشده':status=='rejected'?'ردشده':'در انتظار تأیید';
         final subtitleParts=<String>[
           (c['phone']??'شماره ثبت نشده').toString(),
           'وضعیت: $statusLabel',
+          if((c['referral_code']??'').toString().isNotEmpty) 'کد معرفی: ${c['referral_code']}',
           if(referrer!=null) 'معرف: ${referrer['full_name']??referrer['phone']??'مشتری'}',
-          if(referredPurchases>0) 'خرید مشتریان معرفی‌شده: $referredPurchases',
+          if(referredCustomers.isNotEmpty) 'زیرمجموعه: ${referredCustomers.length} نفر | خرید ثبت‌شده: $referredTotal تومان',
         ];
         return Card(elevation:0,margin:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:ListTile(
           leading:CircleAvatar(backgroundColor:status=='approved'?const Color(0xFFE7F4EC):const Color(0xFFFFF3DC),child:Icon(status=='approved'?Icons.person:Icons.hourglass_top,color:_navy)),
@@ -289,15 +324,17 @@ class _EnhancedAdminPanelPageState extends State<EnhancedAdminPanelPage> with Si
                 await refreshAll();
               } catch(e) { message('تغییر وضعیت ناموفق بود: $e'); }
             }
+            if(v=='referralDetails') showReferralSummary(c);
             if(v=='referralPoints') pointsDialog(c,initialDescription:'پاداش معرفی مشتریان پس از خرید واقعی');
           },itemBuilder:(_)=>[
             const PopupMenuItem(value:'details',child:Text('جزئیات مشتری')),
+            if(referredCustomers.isNotEmpty) const PopupMenuItem(value:'referralDetails',child:Text('گزارش خرید افراد معرفی‌شده')),
             if(status!='approved') const PopupMenuItem(value:'approve',child:Text('تأیید عضویت')),
             if(status!='rejected') const PopupMenuItem(value:'reject',child:Text('رد عضویت')),
             if(status!='pending') const PopupMenuItem(value:'pending',child:Text('بازگردانی به انتظار تأیید')),
             const PopupMenuItem(value:'sale',child:Text('ثبت خرید تلفنی')),
             const PopupMenuItem(value:'points',child:Text('ثبت امتیاز')),
-            if(referredPurchases>0) const PopupMenuItem(value:'referralPoints',child:Text('ثبت پاداش معرفی پس از خرید')),
+            if(referredSales.isNotEmpty) const PopupMenuItem(value:'referralPoints',child:Text('ثبت پاداش معرفی پس از خرید')),
           ]),
         ));
       })),
