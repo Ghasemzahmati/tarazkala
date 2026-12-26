@@ -47,13 +47,10 @@ jobs:
           EOF
           python3 - <<'PY'
           from pathlib import Path
-          import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
           if "signingConfigs {" not in s:
-              s = re.sub(
-                  r"(?m)^android \\{",
-                  """android {
+              signing = """android {
               signingConfigs {
                   release {
                       def keystoreProperties = new Properties()
@@ -65,18 +62,11 @@ jobs:
                       storePassword keystoreProperties['storePassword']
                   }
               }
-          """,
-                  s,
-                  count=1
-              )
+          """
+              if "android {" not in s:
+                  raise SystemExit("Generated Android Gradle file has no android block")
+              s = s.replace("android {", signing, 1)
           s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
-          if "signingConfig signingConfigs.release" not in s:
-              s = re.sub(
-                  r"(?s)(buildTypes \\{\\s*release \\{)",
-                  r"\\1\\n            signingConfig signingConfigs.release",
-                  s,
-                  count=1
-              )
           if "signingConfig signingConfigs.release" not in s:
               raise SystemExit("Could not configure release signing in generated Gradle file")
           p.write_text(s)
