@@ -93,6 +93,32 @@ class TarazKalaBackend {
     await client.auth.resend(type: OtpType.sms, phone: normalizeIranPhone(phone));
   }
 
+  /// Sends a phone OTP only for an existing account. The same Arianet SMS OTP
+  /// quota used by signup/sign-in applies; this does not use a paid SMS wallet
+  /// while the project's free OTP quota remains available.
+  static Future<void> requestPasswordRecoveryOtp(String phone) async {
+    await client.auth.signInWithOtp(
+      phone: normalizeIranPhone(phone),
+      shouldCreateUser: false,
+    );
+  }
+
+  /// Verifies the recovery OTP, changes the password, then signs out so the
+  /// normal approval gate still applies on the next login.
+  static Future<void> completePasswordRecovery({
+    required String phone,
+    required String token,
+    required String newPassword,
+  }) async {
+    await client.auth.verifyOTP(
+      phone: normalizeIranPhone(phone),
+      token: token.trim(),
+      type: OtpType.sms,
+    );
+    await client.auth.updateUser(UserAttributes(password: newPassword));
+    await client.auth.signOut();
+  }
+
   static Future<AuthResponse> signIn({
     required String identifier,
     required String password,
@@ -158,7 +184,20 @@ class TarazKalaBackend {
     if (!const ['approved', 'rejected', 'pending'].contains(status)) {
       throw ArgumentError('وضعیت تأیید معتبر نیست.');
     }
-    await client.from('profiles').update({'approval_status': status}).eq('user_id', userId);
+    final result = await client.rpc('tarazkala_set_customer_approval', params: {
+      'p_user_id': userId,
+      'p_status': status,
+    });
+    if (result?.toString() != status) {
+      throw StateError('وضعیت تأیید در سرور ذخیره نشد؛ دوباره تلاش کنید.');
+    }
+    final verified = await client.from('profiles')
+        .select('approval_status')
+        .eq('user_id', userId)
+        .maybeSingle();
+    if (verified == null || verified['approval_status'] != status) {
+      throw StateError('تغییر وضعیت در پایگاه داده تأیید نشد.');
+    }
   }
 
   static Future<bool> isCurrentUserAdmin() async {
@@ -201,7 +240,7 @@ class TarazKalaBackend {
   static Future<List<Map<String, dynamic>>> customers() async {
     final rows = await client
         .from('profiles')
-        .select('user_id,full_name,phone,created_at')
+        .select('user_id,full_name,phone,created_at,approval_status,referred_by,referral_code')
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
   }
